@@ -1,0 +1,13 @@
+diff --git a/addons/web/views/webclient_templates.xml b/addons/web/views/webclient_templates.xml
+index f874b952..8817763d 100644
+--- a/addons/web/views/webclient_templates.xml
++++ b/addons/web/views/webclient_templates.xml
+@@ -126,7 +126,7 @@
+                             <t t-if="not disable_database_manager">
+                                 <a class="border-end pe-2 me-1" href="/web/database/manager">Manage Databases</a>
+                             </t>
+-                            <a href="https://www.odoo.com?utm_source=db&amp;utm_medium=auth" target="_blank">Powered by <span>Odoo</span></a>
++                            <a href="https://www.odoo.com?utm_source=db&amp;utm_medium=auth" target="_blank">Powered by <span>Robodoo</span></a>
+                         </div>
+                     </div>
+                 </div>

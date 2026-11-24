@@ -16,7 +16,7 @@ The supported path is **local `start-all.sh`**. `scripts/deploy.sh` still mentio
 
 | Folder | Product | Stack |
 |--------|---------|-------|
-| `dorph/` | Dorph AI and DorphNotes (Tasks, Timelines, Big notes, Research, Generic data) | Go + React (CRA) |
+| `dorph/` | Dorph AI and DorphNotes (Tasks, Timelines, Big notes, Research, Generic data, Documents) | Go + React (CRA) |
 | `dorph-utils/` | DorphUtils shell (Event Logs, Content Maker, Data Access, Project) | React (Vite) |
 | `invite-signup/` | Invite Signup (admin codes and user redeem) | React (Vite) |
 | `formx/` | Event Logs | Go + React (Vite) |
@@ -26,6 +26,7 @@ The supported path is **local `start-all.sh`**. `scripts/deploy.sh` still mentio
 | `bk/` | AI tools (Assistants, RAG, Documents, System) | Python FastAPI + React |
 | `pkg/` | Shared libraries (`dorphai`, `dorphai-rs`, …) | — |
 | `dorphgraph-worker/` | Optional GraphRAG worker | — |
+| `pewdysseus/` | Pewdysseus workspace (starts with the stack) | Python, pinned Odysseus |
 
 **Auth:** Dorph hosts platform authentication. Other apps point `USERS_PANEL_BASE_URL` (legacy env name) at the Dorph API (`http://127.0.0.1:9090`).
 
@@ -162,8 +163,35 @@ Data Access API port follows `SHARPREPORT_PORT` in `.env` (Vite on 5178 proxies 
 | `composerx-api` | `composerx-ui` | `composerx` |
 | `dorph-engi-api` | `dorph-engi-ui` | `dorph-engi`, `engi` |
 | `sharpreport-api` | `sharpreport-ui` | `sharpreport` |
+| `pewdysseus` | same process, port 7011 | — |
 
 You can pass multiple services: `./start-all.sh restart dorph-api formx-ui`.
+
+### Pewdysseus
+
+Pewdysseus is the Odysseus workspace under the Pewdysseus name, opened from the Dorph AI header. `./start-all.sh` and `all` start it with the rest of the stack, on `http://127.0.0.1:7011`.
+
+Its model endpoint is the saved Dorph chat provider. With no saved row, it uses `DORPH_AI_PROVIDER` or the DashScope settings in `DORPH_AI_*`. The sync runs again on each Pewdysseus start. Pewdysseus still has its own login. The modal opens it on the same loopback name as Dorph (`localhost` or `127.0.0.1`) so the session cookie is kept.
+
+Pinned upstream commit: `3d01007b9f573af9b4fed8e6e152bafcddeaeba5` (`dev`). The program stays AGPL-3.0-or-later in `pewdysseus/LICENSE`. Branding lives in `patches/pewdysseus-branding.patch` and is applied when the workspace starts, so the Dorph server does not contain that code.
+
+```bash
+./start-all.sh start pewdysseus
+```
+
+### Robodoo
+
+Robodoo is upstream [Odoo](https://github.com/odoo/odoo) 20.0 (submodule, pinned) adapted under the Robodoo name, opened from the Dorph AI header. `./start-all.sh` starts it with the rest of the stack on `http://127.0.0.1:7031`. It keeps its own Odoo login (default `admin` / `admin` on the fresh local db).
+
+Unlike the rest of the stack, Odoo needs **PostgreSQL**. With no Docker, `start-all.sh` runs an app-owned Postgres cluster under `robodoo/data/pg` on `127.0.0.1:5433` using the Homebrew `postgresql@16` binaries (`brew install postgresql@16`); the system Postgres on 5432 is untouched. The venv needs Python 3.11–3.13 (Odoo deps lack 3.14 wheels); `python-ldap` is dropped from the install (LDAP auth only). Branding lives in `patches/robodoo-branding.patch`, applied when the workspace starts.
+
+**AI control:** `scripts/robodoo_mcp.py` is a stdio MCP server wrapping Odoo's JSON-RPC API (`search_read` / `create` / `write` / `unlink` / `fields` / generic `call`, full read/write/delete). On start, `scripts/robodoo_register_mcp.py` registers it in Pewdysseus's `mcp_servers` table so the Dorph/Pewdysseus agent can drive the ERP.
+
+```bash
+./start-all.sh start robodoo
+```
+
+The Postgres cluster is left running after start (like the Pewdysseus Chroma side-service). Stop it with `/opt/homebrew/opt/postgresql@16/bin/pg_ctl -D robodoo/data/pg stop`.
 
 ---
 

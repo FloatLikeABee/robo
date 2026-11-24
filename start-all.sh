@@ -14,6 +14,11 @@
 #   ./start-all.sh status [service]        show running / stopped
 #   ./start-all.sh logs <service>          tail -f log file
 #   ./start-all.sh list                    list service names + aliases
+#   ./start-all.sh start pewdysseus        Pewdysseus workspace on port 7011 (also part of all)
+#   ./start-all.sh start notable           Notable notebook on port 7021 (also part of all)
+# If the notable tree is missing, Notable is skipped and the rest of all still starts.
+# Pewdysseus vector search: docker compose -f pewdysseus/docker-compose.yml up -d chromadb
+# when docker is on the path. If docker is missing, vector search is off and Pewdysseus still starts.
 #
 # Stop and restart signal the process group this launcher recorded for that
 # service (TERM, then KILL). Bash job control creates that group, so macOS
@@ -27,7 +32,7 @@
 #
 # Aliases (API + UI): dorph, bk, formx, composerx, dorph-engi — or `all` for the
 #   default stack below. dorph-utils and sharpreport stay startable by name and
-#   are not part of `all`.
+#   are not part of `all`. pewdysseus starts with `all` and uses Dorph's AI provider.
 # Neo4j: full-stack start/restart ensures bolt port 7687 is up when `neo4j` CLI exists.
 # Auth: hosted by Dorph (the standalone UsersPanel project has been removed).
 #
@@ -53,7 +58,13 @@ ALL_SERVICES=(
   formx-ui
   composerx-ui
   dorph-engi-ui
+  pewdysseus
+  notable
+  robodoo
 )
+
+# Startable by name. Not included in `all`. Empty is valid; bash 3.2 rejects "${empty[@]}".
+OPTIONAL_SERVICES=()
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -191,6 +202,11 @@ known_service() {
   for candidate in "${ALL_SERVICES[@]}"; do
     [[ "$candidate" == "$name" ]] && return 0
   done
+  if [[ ${#OPTIONAL_SERVICES[@]} -gt 0 ]]; then
+    for candidate in "${OPTIONAL_SERVICES[@]}"; do
+      [[ "$candidate" == "$name" ]] && return 0
+    done
+  fi
   return 1
 }
 
@@ -483,6 +499,9 @@ service_port() {
     dorph-engi-ui|morph-engi-ui)   printf '%s\n' 5179 ;;
     sharpreport-api)    printf '%s\n' "${SHARPREPORT_PORT:-3050}" ;;
     sharpreport-ui)     printf '%s\n' 5178 ;;
+    pewdysseus)         printf '%s\n' 7011 ;;
+    notable)            printf '%s\n' 7021 ;;
+    robodoo)            printf '%s\n' 7031 ;;
     *)                  return 0 ;;
   esac
 }
@@ -669,6 +688,181 @@ wait_dorph_api_healthy() {
   return 1
 }
 
+pewdysseus_python() {
+  echo "${ROOT}/pewdysseus/.venv/bin/python"
+}
+
+ensure_pewdysseus_venv() {
+  local dir="${ROOT}/pewdysseus/.venv"
+  local py="${dir}/bin/python"
+  local pip="${dir}/bin/pip"
+  local bootstrap
+  bootstrap="$(bk_venv_python)"
+  if ! command -v "$bootstrap" >/dev/null 2>&1; then
+    err "python3 not found — Pewdysseus needs Python 3.11+"
+    return 1
+  fi
+  if [[ ! -x "$py" ]]; then
+    log "Creating Pewdysseus Python venv with ${bootstrap}..."
+    "$bootstrap" -m venv "$dir"
+  fi
+  if ! "$py" -c 'import fastapi' >/dev/null 2>&1; then
+    log "Installing Pewdysseus Python requirements (first run takes a while)..."
+    if ! "$pip" install -q -r "${ROOT}/pewdysseus/requirements.txt"; then
+      err "Pewdysseus pip install failed — try: rm -rf pewdysseus/.venv && ./start-all.sh restart pewdysseus"
+      return 1
+    fi
+    ok "Pewdysseus Python environment ready"
+  fi
+}
+
+ensure_pewdysseus_env() {
+  local dest="${ROOT}/pewdysseus/.env"
+  local src="${ROOT}/pewdysseus.env"
+  local line key
+  [[ -f "$src" ]] || { err "missing ${src}"; return 1; }
+  if [[ ! -f "$dest" ]]; then
+    cp "$src" "$dest"
+    return 0
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    key="${line%%=*}"
+    grep -q "^${key}=" "$dest" || printf '%s\n' "$line" >>"$dest"
+  done <"$src"
+}
+
+ensure_pewdysseus_chroma() {
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "Pewdysseus vector search is off (docker is not on the path)"
+    return 0
+  fi
+  log "Starting Pewdysseus Chroma (docker compose up -d chromadb)..."
+  if ! docker compose -f "${ROOT}/pewdysseus/docker-compose.yml" up -d chromadb; then
+    warn "Pewdysseus vector search is off (chromadb did not start on 127.0.0.1:8100)"
+    return 0
+  fi
+  ok "Pewdysseus Chroma on 127.0.0.1:8100"
+}
+
+ensure_pewdysseus_branding() {
+  local patch="${ROOT}/patches/pewdysseus-branding.patch"
+  local index="${ROOT}/pewdysseus/static/index.html"
+  [[ -f "$patch" && -f "$index" ]] || { err "pewdysseus tree or branding patch is missing"; return 1; }
+  if grep -q '<title>Pewdysseus</title>' "$index"; then
+    return 0
+  fi
+  git -C "${ROOT}/pewdysseus" apply "$patch" || { err "pewdysseus branding patch failed"; return 1; }
+  grep -q '<title>Pewdysseus</title>' "$index"
+}
+
+robodoo_python() {
+  echo "${ROOT}/robodoo/.venv/bin/python"
+}
+
+# Odoo 20 deps have no 3.14 wheels; require 3.11–3.13.
+robodoo_bootstrap_python() {
+  local p
+  for p in python3.12 python3.11 python3.13; do
+    command -v "$p" >/dev/null 2>&1 && { echo "$p"; return 0; }
+  done
+  for p in /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 \
+           /opt/homebrew/opt/python@3.12/bin/python3.12 \
+           /opt/homebrew/opt/python@3.11/bin/python3.11; do
+    [[ -x "$p" ]] && { echo "$p"; return 0; }
+  done
+  return 0
+}
+
+robodoo_pgbin() {
+  if [[ -x /opt/homebrew/opt/postgresql@16/bin/pg_ctl ]]; then
+    echo /opt/homebrew/opt/postgresql@16/bin
+  elif command -v pg_ctl >/dev/null 2>&1; then
+    dirname "$(command -v pg_ctl)"
+  fi
+}
+
+ensure_robodoo_venv() {
+  local dir="${ROOT}/robodoo/.venv" py pip bootstrap reqs
+  py="${dir}/bin/python"; pip="${dir}/bin/pip"
+  if [[ ! -x "$py" ]]; then
+    bootstrap="$(robodoo_bootstrap_python)"
+    if [[ -z "$bootstrap" ]]; then
+      err "Robodoo needs Python 3.11–3.13 (Odoo deps lack 3.14 wheels). Try: brew install python@3.12"
+      return 1
+    fi
+    log "Creating Robodoo venv with ${bootstrap}..."
+    "$bootstrap" -m venv "$dir" || return 1
+    "$pip" install -q -U pip wheel setuptools >/dev/null 2>&1 || true
+  fi
+  if ! "$py" -c 'import psycopg2, lxml, werkzeug' >/dev/null 2>&1; then
+    reqs="${RUN_DIR}/robodoo-reqs.txt"
+    mkdir -p "$RUN_DIR"
+    # Drop python-ldap: needs OpenLDAP headers (keg-only) and only powers LDAP auth.
+    grep -v '^python-ldap' "${ROOT}/robodoo/requirements.txt" > "$reqs"
+    log "Installing Robodoo (Odoo) requirements — first run takes several minutes..."
+    if ! "$pip" install -q -r "$reqs"; then
+      err "Robodoo pip install failed — try: rm -rf robodoo/.venv && ./start-all.sh restart robodoo"
+      return 1
+    fi
+    ok "Robodoo Python environment ready"
+  fi
+}
+
+ensure_robodoo_env() {
+  local dest="${ROOT}/robodoo/.env" src="${ROOT}/robodoo.env" line key
+  [[ -f "$src" ]] || { err "missing ${src}"; return 1; }
+  if [[ ! -f "$dest" ]]; then cp "$src" "$dest"; return 0; fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    key="${line%%=*}"
+    grep -q "^${key}=" "$dest" || printf '%s\n' "$line" >>"$dest"
+  done <"$src"
+}
+
+# App-owned Postgres cluster (no Docker). Left running after start, like the
+# pewdysseus Chroma side-service; the system Postgres on 5432 is untouched.
+ensure_robodoo_postgres() {
+  local bin pgdata port="5433"
+  bin="$(robodoo_pgbin)"
+  if [[ -z "$bin" ]]; then
+    warn "Robodoo needs PostgreSQL — install with: brew install postgresql@16"
+    return 1
+  fi
+  pgdata="${ROOT}/robodoo/data/pg"
+  mkdir -p "$LOG_DIR"
+  if lsof -tiTCP:${port} -sTCP:LISTEN >/dev/null 2>&1; then
+    ok "Robodoo Postgres already listening on 127.0.0.1:${port}"
+  else
+    if [[ ! -s "${pgdata}/PG_VERSION" ]]; then
+      log "Initializing Robodoo Postgres cluster at ${pgdata}..."
+      mkdir -p "$pgdata"
+      "${bin}/initdb" -D "$pgdata" -U odoo -A trust >/dev/null 2>&1 \
+        || { err "Robodoo: initdb failed"; return 1; }
+    fi
+    log "Starting Robodoo Postgres on 127.0.0.1:${port}..."
+    "${bin}/pg_ctl" -D "$pgdata" -l "${LOG_DIR}/robodoo-pg.log" \
+      -o "-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories=${pgdata}" \
+      -w start >/dev/null 2>&1 \
+      || { err "Robodoo: Postgres did not start (see ${LOG_DIR}/robodoo-pg.log)"; return 1; }
+  fi
+  if ! "${bin}/psql" -h 127.0.0.1 -p ${port} -U odoo -d postgres -tAc \
+      "SELECT 1 FROM pg_database WHERE datname='robodoo'" 2>/dev/null | grep -q 1; then
+    "${bin}/createdb" -h 127.0.0.1 -p ${port} -U odoo -O odoo robodoo \
+      || { err "Robodoo: could not create database"; return 1; }
+  fi
+  ok "Robodoo Postgres ready on 127.0.0.1:${port}"
+}
+
+ensure_robodoo_branding() {
+  local patch="${ROOT}/patches/robodoo-branding.patch"
+  local tmpl="${ROOT}/robodoo/addons/web/views/webclient_templates.xml"
+  [[ -f "$patch" && -f "$tmpl" ]] || { err "robodoo tree or branding patch is missing"; return 1; }
+  grep -q '<span>Robodoo</span>' "$tmpl" && return 0
+  git -C "${ROOT}/robodoo" apply "$patch" || { err "robodoo branding patch failed"; return 1; }
+  grep -q '<span>Robodoo</span>' "$tmpl"
+}
+
 start_one() {
   local name="$1"
   case "$name" in
@@ -731,6 +925,51 @@ start_one() {
       ;;
     sharpreport-ui)
       start_service sharpreport-ui "${ROOT}/SharpReport/frontend" npm run dev
+      ;;
+    pewdysseus)
+      ensure_pewdysseus_branding || return 1
+      ensure_pewdysseus_env || return 1
+      ensure_pewdysseus_venv || return 1
+      load_root_env
+      log "Syncing Pewdysseus to the Dorph AI provider..."
+      if ! "$(pewdysseus_python)" "${ROOT}/scripts/pewdysseus_provider.py"; then
+        err "Pewdysseus could not copy the Dorph AI provider"
+        return 1
+      fi
+      ensure_pewdysseus_chroma
+      start_service pewdysseus "${ROOT}/pewdysseus" \
+        env AUTH_ENABLED=true LOCALHOST_BYPASS=false APP_BIND=127.0.0.1 APP_PORT=7011 \
+        PEWDYSSEUS_FRAME_ANCESTORS="http://localhost:3031 http://127.0.0.1:3031" \
+        "$(pewdysseus_python)" "${ROOT}/scripts/pewdysseus_serve.py"
+      ;;
+    notable)
+      if [[ ! -f "${ROOT}/notable/src/renderer/index.html" ]]; then
+        warn "Notable tree is absent; skipping"
+        return 0
+      fi
+      mkdir -p "${ROOT}/data/notable"
+      start_service notable "${ROOT}" \
+        env NOTABLE_DATA="${ROOT}/data/notable" NOTABLE_PORT=7021 \
+        python3 "${ROOT}/scripts/notable_serve.py"
+      ;;
+    robodoo)
+      if [[ ! -x "${ROOT}/robodoo/odoo-bin" ]]; then
+        warn "Robodoo tree is absent; skipping"
+        return 0
+      fi
+      ensure_robodoo_postgres || { warn "Robodoo skipped (no Postgres)"; return 0; }
+      ensure_robodoo_venv || return 1
+      ensure_robodoo_env || return 1
+      ensure_robodoo_branding || return 1
+      if [[ -x "${ROOT}/pewdysseus/.venv/bin/python" ]]; then
+        log "Registering Robodoo MCP server for the Dorph/Pewdysseus agent..."
+        "${ROOT}/pewdysseus/.venv/bin/python" "${ROOT}/scripts/robodoo_register_mcp.py" \
+          || warn "Robodoo: MCP registration skipped (pewdysseus db not ready)"
+      else
+        warn "Robodoo: AI control off (pewdysseus venv missing)"
+      fi
+      start_service robodoo "${ROOT}/robodoo" \
+        "$(robodoo_python)" "${ROOT}/scripts/robodoo_serve.py"
       ;;
     *)
       err "Unknown service: ${name}"
@@ -857,6 +1096,9 @@ service_url() {
     dorph-engi-ui|morph-engi-ui)   echo "http://localhost:5179" ;;
     sharpreport-api)    echo "http://127.0.0.1:${SHARPREPORT_PORT:-3050}" ;;
     sharpreport-ui)     echo "http://localhost:5178" ;;
+    pewdysseus)         echo "http://127.0.0.1:7011" ;;
+    notable)            echo "http://127.0.0.1:7021" ;;
+    robodoo)            echo "http://127.0.0.1:7031" ;;
     *)                  echo "" ;;
   esac
 }
@@ -897,6 +1139,8 @@ Services (use with start | stop | restart | logs):
   dorph-engi-ui        Project frontend (Svelte)
   sharpreport-api      Data Access backend (not started by `all`)
   sharpreport-ui       Data Access frontend (not started by `all`)
+  pewdysseus            Pewdysseus workspace on port 7011 (part of `all`)
+  robodoo               Robodoo (Odoo 20) ERP on port 7031, AI-driven (part of `all`)
 
 Aliases (API + UI together):
 
