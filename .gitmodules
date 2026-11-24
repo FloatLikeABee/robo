@@ -1,0 +1,6 @@
+[submodule "pewdysseus"]
+	path = pewdysseus
+	url = https://github.com/odysseus-dev/odysseus.git
+[submodule "notable"]
+	path = notable
+	url = https://github.com/notable/notable.git
