@@ -39,12 +39,12 @@ export function Login() {
           'radial-gradient(circle at 18% 14%, rgba(56, 189, 248, 0.14), transparent 45%), radial-gradient(circle at 85% 88%, rgba(37, 99, 235, 0.12), transparent 48%), linear-gradient(165deg, #1a2636 0%, #1f354a 52%, #1a2839 100%)',
       }}
     >
-      <div className="w-full max-w-sm rounded-2xl border border-[#e8deff]/55 bg-[#322a4a] p-8 shadow-[0_16px_42px_rgba(8,14,24,0.42)] backdrop-blur-sm">
+      <div className="w-full max-w-sm rounded-2xl border border-[#34404D] bg-[#191F28] p-8">
         <div className="mb-6 flex items-center gap-2">
           <span className="text-2xl">📄</span>
           <div>
             <h1 className="text-lg font-semibold text-[#eaf4fb]">TranForm</h1>
-            <p className="text-xs text-[#93adc4]">Sign in with your Dorph account. Opening Event Logs from DorphUtils after that skips this form.</p>
+            <p className="text-xs text-[#93adc4]">Sign in with your Dorph account. Opening Study Notes from DorphNotes after that skips this form.</p>
           </div>
         </div>
         <form onSubmit={onSubmit} className="grid gap-4">

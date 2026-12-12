@@ -328,3 +328,32 @@ func (h *Handlers) GraphSearch(c *gin.Context) {
 		"sources": sources,
 	})
 }
+
+// GraphExplore GET /api/graph/explore — capped GraphRAG neighborhood. Never invents edges from MySQL files.
+func (h *Handlers) GraphExplore(c *gin.Context) {
+	empty := gin.H{"nodes": []dorphgraph.GraphNode{}, "edges": []dorphgraph.GraphEdge{}, "available": false}
+	cfg := dorphgraph.LoadFromEnv()
+	if !cfg.Enabled {
+		c.JSON(http.StatusOK, empty)
+		return
+	}
+	store, err := dorphgraph.OpenStore(cfg)
+	if err != nil || store == nil {
+		c.JSON(http.StatusOK, empty)
+		return
+	}
+	defer func() { _ = store.Close(c.Request.Context()) }()
+	nodes, edges, err := store.ExploreNeighborhood(c.Request.Context(), dorphgraph.ExploreNodeCap)
+	if err != nil {
+		c.JSON(http.StatusOK, empty)
+		return
+	}
+	nodes, edges = dorphgraph.CapExplore(nodes, edges, dorphgraph.ExploreNodeCap)
+	if nodes == nil {
+		nodes = []dorphgraph.GraphNode{}
+	}
+	if edges == nil {
+		edges = []dorphgraph.GraphEdge{}
+	}
+	c.JSON(http.StatusOK, gin.H{"nodes": nodes, "edges": edges, "available": true})
+}

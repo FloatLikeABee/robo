@@ -24,6 +24,7 @@ import {
   TravelExplore as ResearchIcon,
   EventNoteOutlined as EventLogsIcon,
   EditNoteOutlined as ContentMakerIcon,
+  DescriptionOutlined as DocumentsIcon,
 } from '@mui/icons-material';
 
 /** Fixed desktop width — sized for longest labels (Contents & Data). */
@@ -103,10 +104,7 @@ export default function AppDrawer({ mobileOpen = false, onMobileClose }) {
               height: 28,
               borderRadius: 1.25,
               flexShrink: 0,
-              boxShadow: (t) =>
-                t.palette.mode === 'dark'
-                  ? '0 0 18px rgba(37, 99, 235, 0.45), 0 0 8px rgba(34, 211, 238, 0.25)'
-                  : '0 4px 14px rgba(91, 91, 212, 0.25)',
+              boxShadow: 'none',
             }}
           />
           <Typography
@@ -198,6 +196,16 @@ export default function AppDrawer({ mobileOpen = false, onMobileClose }) {
             <ContentMakerIcon sx={{ color: 'secondary.main', fontSize: 20 }} />
           </ListItemIcon>
           <ListItemText primary={t('contentMaker')} sx={textPrimarySx} />
+        </ListItemButton>
+        <ListItemButton
+          selected={isSelected(base + '/documents')}
+          onClick={() => go(`${base}/documents`)}
+          sx={navButtonSx}
+        >
+          <ListItemIcon sx={iconSx}>
+            <DocumentsIcon sx={{ color: 'secondary.main', fontSize: 20 }} />
+          </ListItemIcon>
+          <ListItemText primary={t('documents')} sx={textPrimarySx} />
         </ListItemButton>
       </List>
     </>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { tranApi } from './api/tranClient';
+import KnowledgeGraphView from './components/chat/KnowledgeGraphView';
 import { useT } from './lib/localeReact';
 
 /**
@@ -25,6 +26,13 @@ export default function HybridContextDrawer({
   const [knowledgeStatus, setKnowledgeStatus] = useState('');
   const [knowledgeIndexGraph, setKnowledgeIndexGraph] = useState(true);
   const [sessionIndexGraph, setSessionIndexGraph] = useState(false);
+  const [knowledgeView, setKnowledgeView] = useState('list');
+  const [graphState, setGraphState] = useState({
+    nodes: [],
+    edges: [],
+    available: false,
+    loaded: false,
+  });
   const filesRef = useRef(null);
   const knowledgeRef = useRef(null);
 
@@ -57,6 +65,20 @@ export default function HybridContextDrawer({
     }
   }, []);
 
+  const refreshGraph = useCallback(async () => {
+    try {
+      const { data } = await tranApi.get('/api/graph/explore');
+      setGraphState({
+        nodes: Array.isArray(data.nodes) ? data.nodes : [],
+        edges: Array.isArray(data.edges) ? data.edges : [],
+        available: Boolean(data.available),
+        loaded: true,
+      });
+    } catch {
+      setGraphState({ nodes: [], edges: [], available: false, loaded: true });
+    }
+  }, []);
+
   useEffect(() => {
     if (!open && !isPanel) return;
     refreshMeta();
@@ -65,6 +87,11 @@ export default function HybridContextDrawer({
       void refreshKnowledge();
     }
   }, [open, isPanel, refreshMeta, panel, refreshKnowledge]);
+
+  useEffect(() => {
+    if ((!open && !isPanel) || panel !== 'knowledge' || knowledgeView !== 'graph') return;
+    void refreshGraph();
+  }, [open, isPanel, panel, knowledgeView, refreshGraph]);
 
   const onUploadKnowledge = async (ev) => {
     const fs = ev.target.files;
@@ -86,6 +113,7 @@ export default function HybridContextDrawer({
           : 'Uploaded to Knowledge Library (MySQL chunks only; Neo4j skipped).'
       );
       await refreshKnowledge();
+      if (knowledgeView === 'graph') await refreshGraph();
     } catch (e) {
       setKnowledgeStatus(e.response?.data?.error || e.message || 'Upload failed.');
     }
@@ -97,6 +125,7 @@ export default function HybridContextDrawer({
     try {
       await tranApi.delete(`/api/knowledge/files/${id}`);
       await refreshKnowledge();
+      if (knowledgeView === 'graph') await refreshGraph();
     } catch (e) {
       setKnowledgeStatus(e.response?.data?.error || e.message || 'Delete failed.');
     }
@@ -250,6 +279,32 @@ export default function HybridContextDrawer({
               <button type="button" className="hybrid-primary-btn" onClick={() => knowledgeRef.current?.click()}>
                 {t('uploadKnowledge')}
               </button>
+              <div className="knowledge-view-toggle">
+                <button
+                  type="button"
+                  className={`hybrid-toolbar-btn ${knowledgeView === 'list' ? 'hybrid-toolbar-btn-primary' : ''}`}
+                  onClick={() => setKnowledgeView('list')}
+                >
+                  {t('knowledgeList')}
+                </button>
+                <button
+                  type="button"
+                  className={`hybrid-toolbar-btn ${knowledgeView === 'graph' ? 'hybrid-toolbar-btn-primary' : ''}`}
+                  onClick={() => setKnowledgeView('graph')}
+                >
+                  {t('knowledgeGraph')}
+                </button>
+              </div>
+              {knowledgeView === 'graph' ? (
+                <KnowledgeGraphView
+                  nodes={graphState.nodes}
+                  edges={graphState.edges}
+                  available={graphState.available}
+                  loaded={graphState.loaded}
+                  unavailable={t('graphUnavailable')}
+                  empty={t('graphEmpty')}
+                />
+              ) : (
               <ul className="hybrid-file-list">
                 {knowledgeFiles.length === 0 ? (
                   <li className="hybrid-hint">{t('noKnowledge')}</li>
@@ -271,6 +326,7 @@ export default function HybridContextDrawer({
                   ))
                 )}
               </ul>
+              )}
             </section>
           </div>
         ) : (

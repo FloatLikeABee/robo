@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Typography,
-  Card,
-  CardContent,
   Button,
   TextField,
   Dialog,
@@ -27,8 +25,8 @@ import {
   Paper,
   Divider,
   Chip,
-
   CircularProgress,
+  Tooltip,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -45,6 +43,8 @@ import {
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import api from '../services/api';
+import { CARD_HEIGHT, CARD_WIDTH, filterRecords, namedRecords, pageSizeForRegion, pageWindow } from '../lib/cardPage';
+import ScopedChatModal from '../components/ScopedChatModal';
 import ReactJson from 'react-json-view';
 import ReactMarkdown from 'react-markdown';
 
@@ -100,7 +100,7 @@ const ExpandableResultItem = ({ result, index }) => {
       {result.metadata && (
         <Box sx={{ width: '100%', mt: 1 }} onClick={(e) => e.stopPropagation()}>
           <ReactJson src={result.metadata} name="Metadata" collapsed={true} displayDataTypes={false}
-            theme={{ base00: 'transparent', base01: '#0a0f1a', base02: '#060a12', base03: '#94a3b8', base04: '#3b82f6', base05: '#e2e8f0', base06: '#60a5fa', base07: '#e2e8f0', base08: '#38bdf8', base09: '#38bdf8', base0A: '#60a5fa', base0B: '#00ff88', base0C: '#3b82f6', base0D: '#3b82f6', base0E: '#60a5fa', base0F: '#94a3b8' }}
+            theme={{ base00: 'transparent', base01: '#11151B', base02: '#191F28', base03: '#91A0B1', base04: '#65D6C4', base05: '#E5EDF5', base06: '#83B9FF', base07: '#E5EDF5', base08: '#EF777F', base09: '#E7B86A', base0A: '#83B9FF', base0B: '#55C99A', base0C: '#65D6C4', base0D: '#65D6C4', base0E: '#83B9FF', base0F: '#91A0B1' }}
             style={{ backgroundColor: 'transparent', fontSize: '0.875rem' }}
             iconStyle="circle" enableClipboard={false}
           />
@@ -118,6 +118,10 @@ const RAGManager = ({ suppressModuleHeader = false }) => {
 
   // Add Data dialog
   const [openAddDialog, setOpenAddDialog] = useState(false);
+  const [collectionPage, setCollectionPage] = useState(0);
+  const [ragQuery, setRagQuery] = useState('');
+  const [ragPageSize, setRagPageSize] = useState(8);
+  const ragGridRef = useRef(null);
   const [addTab, setAddTab] = useState(0); // 0=Manual, 1=File, 2=Crawl, 3=Request, 4=Gather
 
   // --- Manual / File state ---
@@ -166,6 +170,9 @@ const RAGManager = ({ suppressModuleHeader = false }) => {
 
   // Delete dialog
   const [deleteConfirmDialog, setDeleteConfirmDialog] = useState({ open: false, collectionName: null });
+
+  // Chat dialog (chat grounded only in one collection)
+  const [chatCollection, setChatCollection] = useState(null);
 
   const resetAddDialog = () => {
     setAddTab(0);
@@ -568,65 +575,135 @@ const RAGManager = ({ suppressModuleHeader = false }) => {
     </Box>
   );
 
+  useEffect(() => {
+    const el = ragGridRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setRagPageSize(pageSizeForRegion(rect.width, Math.max(rect.height, CARD_HEIGHT), CARD_WIDTH, CARD_HEIGHT));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [collections]);
+
+  const visibleCollections = filterRecords(
+    namedRecords(collections || [], (row) => row.name),
+    ragQuery,
+    (row) => row.name,
+  );
+  const ragWindow = pageWindow(visibleCollections, collectionPage, ragPageSize);
+
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', width: '100%' }}>
       {!suppressModuleHeader ? (
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.25, flexShrink: 0 }}>
           <Typography variant="h4">RAG Manager</Typography>
-          <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={() => { resetAddDialog(); setOpenAddDialog(true); }}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { resetAddDialog(); setOpenAddDialog(true); }} sx={{ height: 36, px: 2, flexShrink: 0, whiteSpace: 'nowrap' }}>
             Add Data
           </Button>
         </Box>
       ) : (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.75, flexShrink: 0 }}>
-          <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={() => { resetAddDialog(); setOpenAddDialog(true); }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, flexShrink: 0 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, flexShrink: 0 }}>RAG</Typography>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Search collections"
+            value={ragQuery}
+            onChange={(e) => {
+              setRagQuery(e.target.value);
+              setCollectionPage(0);
+            }}
+            inputProps={{ 'aria-label': 'Search collections' }}
+          />
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { resetAddDialog(); setOpenAddDialog(true); }} sx={{ height: 36, px: 2, flexShrink: 0, whiteSpace: 'nowrap' }}>
             Add Data
           </Button>
         </Box>
       )}
 
-      {/* Collections Grid */}
-      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-        <Grid container spacing={1.25}>
-          {collections?.map((collection) => {
-            const isProtected = !!collection?.metadata?.protected;
-            return (
-              <Grid item xs={12} sm={6} md={4} lg={3} key={collection.name}>
-                <Card sx={{ height: '100%', minHeight: 152, display: 'flex', flexDirection: 'column', boxShadow: 1 }}>
-                  <CardContent sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, py: 1.25 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1, gap: 0.75, minWidth: 0 }}>
-                      <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="subtitle2" sx={{ mb: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', pr: 0.5 }}
-                          title={collection.name}>{collection.name}</Typography>
-                        {isProtected && (
-                          <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.35, mb: 0.25, fontSize: '0.625rem' }}>
-                            <LockIcon sx={{ fontSize: 12 }} /> Protected collection
-                          </Typography>
-                        )}
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5, fontSize: '0.7rem' }}>
-                          {collection.count} documents
-                        </Typography>
-                        {collection.metadata?.description && (
-                          <Typography variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', minHeight: '2.6em', maxHeight: '2.6em', lineHeight: 1.35, fontSize: '0.7rem', color: 'text.secondary' }}
-                            title={collection.metadata.description}>{collection.metadata.description}</Typography>
-                        )}
-                      </Box>
-                      <IconButton size="small" color="error" onClick={() => handleDeleteCollection(collection.name)}
-                        disabled={isProtected} sx={{ bgcolor: 'error.light', '&:hover': { bgcolor: 'error.main', color: 'white' }, flexShrink: 0, ml: 'auto', p: 0.35 }}>
-                        <DeleteIcon sx={{ fontSize: 18 }} />
-                      </IconButton>
-                    </Box>
-                    <Button size="small" variant="outlined" startIcon={<SearchIcon />}
-                      onClick={() => { setSelectedCollection(collection.name); setOpenQueryDialog(true); }}
-                      fullWidth sx={{ mt: 'auto', py: 0.25, fontSize: '0.65rem' }}>
-                      Query Collection
+      <Box ref={ragGridRef} sx={{ flex: 1, minHeight: 160, overflow: 'auto' }}>
+        {visibleCollections.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+            {ragQuery.trim() ? 'No collections match.' : 'No collections yet.'}
+          </Typography>
+        ) : (
+          <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, ${CARD_WIDTH}px)`, gap: 1, justifyContent: 'start' }}>
+            {ragWindow.items.map((collection) => {
+              const isProtected = !!collection?.metadata?.protected || PROTECTED_COLLECTIONS.includes(collection.name);
+              return (
+                <Paper
+                  key={collection.name}
+                  elevation={0}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setChatCollection(collection.name)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setChatCollection(collection.name);
+                    }
+                  }}
+                  aria-label={`Chat with ${collection.name}`}
+                  sx={{
+                    width: CARD_WIDTH,
+                    height: CARD_HEIGHT,
+                    cursor: 'pointer',
+                    p: 1.25,
+                    pb: 0.75,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.5,
+                    borderRadius: 2.5,
+                    border: '1px solid rgba(56, 189, 248, 0.18)',
+                    background: 'linear-gradient(155deg, rgba(6,10,18,0.98) 0%, rgba(26,45,74,0.42) 55%, rgba(10,15,26,0.95) 100%)',
+                    overflow: 'hidden',
+                    transition: 'border-color 0.18s ease',
+                    '&:hover': { borderColor: 'rgba(56, 189, 248, 0.45)' },
+                  }}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap title={collection.name}>{collection.name}</Typography>
+                  <Typography variant="caption" color="text.secondary">{collection.count} documents</Typography>
+                  <Box
+                    onClick={(e) => e.stopPropagation()}
+                    sx={{
+                      mt: 'auto',
+                      mx: -1.25,
+                      px: 0.75,
+                      pt: 0.5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      borderTop: '1px solid rgba(148, 163, 184, 0.12)',
+                    }}
+                  >
+                    <Button size="small" startIcon={<SearchIcon />}
+                      onClick={() => { setSelectedCollection(collection.name); setOpenQueryDialog(true); }}>
+                      Query
                     </Button>
-                  </CardContent>
-                </Card>
-              </Grid>
-            );
-          })}
-        </Grid>
+                    {isProtected ? (
+                      <Tooltip title="Protected">
+                        <LockIcon sx={{ fontSize: 16, color: 'warning.main', mx: 0.75 }} aria-label="Protected" />
+                      </Tooltip>
+                    ) : (
+                      <IconButton size="small" color="error" aria-label={`Delete ${collection.name}`}
+                        onClick={() => handleDeleteCollection(collection.name)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    )}
+                  </Box>
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
+      </Box>
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, flexShrink: 0, py: 0.5 }}>
+        <Button size="small" disabled={ragWindow.page === 0} onClick={() => setCollectionPage(ragWindow.page - 1)}>Previous</Button>
+        <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{ragWindow.page + 1} / {ragWindow.pages}</Typography>
+        <Button size="small" disabled={ragWindow.page >= ragWindow.pages - 1} onClick={() => setCollectionPage(ragWindow.page + 1)}>Next</Button>
       </Box>
 
       {/* ── Add Data Dialog ── */}
@@ -668,6 +745,19 @@ const RAGManager = ({ suppressModuleHeader = false }) => {
           </DialogActions>
         )}
       </Dialog>
+
+      {/* ── Chat Dialog (grounded in one collection) ── */}
+      <ScopedChatModal
+        open={Boolean(chatCollection)}
+        onClose={() => setChatCollection(null)}
+        title={chatCollection || ''}
+        subtitle="Knowledge base · answers are grounded only in this collection"
+        placeholder="Ask about this knowledge base…"
+        onSend={async (q) => {
+          const res = await api.chatRAGCollection(chatCollection, q);
+          return res?.answer || '';
+        }}
+      />
 
       {/* ── Query Dialog ── */}
       <Dialog open={openQueryDialog} onClose={() => setOpenQueryDialog(false)} maxWidth="lg" fullWidth>

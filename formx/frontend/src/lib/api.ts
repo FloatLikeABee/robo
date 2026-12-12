@@ -361,6 +361,56 @@ export interface AssistantChatResponse {
   record?: unknown;
 }
 
+export interface StudyNotebook {
+  id: string;
+  title: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyNote {
+  id: string;
+  notebook_id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  last_opened_at: string;
+}
+
+export interface StudyNoteSource {
+  title: string;
+  type: string;
+  url?: string;
+}
+
+export interface StudyNoteThreadTurn {
+  id: string;
+  kind: 'assist' | 'research' | string;
+  action?: string;
+  prompt?: string;
+  text?: string;
+  findings?: string;
+  sources?: StudyNoteSource[];
+  created_at: string;
+}
+
+export interface StudyNoteThread {
+  note_id: string;
+  turns: StudyNoteThreadTurn[];
+  updated_at?: string;
+}
+
+export interface StudyNotebookList {
+  notebooks: StudyNotebook[];
+  recents: StudyNote[];
+  pinned_notes: StudyNote[];
+  hits?: StudyNote[];
+  q?: string;
+}
+
 export const api = {
   auth: {
     login: async (body: { email: string; password: string }, opts?: { rememberMe?: boolean }) => {
@@ -623,6 +673,56 @@ export const api = {
       }),
     exportUrl: (formId: number) => `${API_BASE}/api/v1/forms/${formId}/responses/export`,
   },
+  studyNotebooks: {
+    list: (q = '') => {
+      const qs = new URLSearchParams();
+      if (q.trim()) qs.set('q', q.trim());
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request<StudyNotebookList>(`/api/v1/study-notebooks${suffix}`);
+    },
+    create: (body: { title?: string; pinned?: boolean }) =>
+      request<StudyNotebook>('/api/v1/study-notebooks', { method: 'POST', body: JSON.stringify(body) }),
+    get: (id: string) => request<StudyNotebook>(`/api/v1/study-notebooks/${encodeURIComponent(id)}`),
+    patch: (id: string, body: { title?: string; pinned?: boolean }) =>
+      request<StudyNotebook>(`/api/v1/study-notebooks/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (id: string) => request<void>(`/api/v1/study-notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    listNotes: (notebookId: string) =>
+      request<{ notes: StudyNote[] }>(`/api/v1/study-notebooks/${encodeURIComponent(notebookId)}/notes`),
+    createNote: (notebookId: string, body: { title?: string; body?: string }) =>
+      request<StudyNote>(`/api/v1/study-notebooks/${encodeURIComponent(notebookId)}/notes`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    getNote: (id: string) => request<StudyNote>(`/api/v1/study-notebooks/notes/${encodeURIComponent(id)}`),
+    patchNote: (id: string, body: { title?: string; body?: string; pinned?: boolean }) =>
+      request<StudyNote>(`/api/v1/study-notebooks/notes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    deleteNote: (id: string) =>
+      request<void>(`/api/v1/study-notebooks/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    thread: (id: string) =>
+      request<StudyNoteThread>(`/api/v1/study-notebooks/notes/${encodeURIComponent(id)}/thread`),
+    assist: (id: string, body: { action?: string; prompt?: string }) =>
+      request<{ kind: string; action: string; text: string; note_body: string; thread: StudyNoteThread }>(
+        `/api/v1/study-notebooks/notes/${encodeURIComponent(id)}/assist`,
+        { method: 'POST', body: JSON.stringify(body) }
+      ),
+    research: (id: string, body: { query: string }) =>
+      request<{
+        kind: string;
+        findings: string;
+        sources: StudyNoteSource[];
+        note_body: string;
+        thread: StudyNoteThread;
+      }>(`/api/v1/study-notebooks/notes/${encodeURIComponent(id)}/research`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+  },
   public: {
     getForm: (slug: string) => request<{ form: Form; pages: FormPage[]; questions: Question[]; rules: QuestionRule[] }>(`/api/v1/public/forms/${slug}`),
     submit: (
@@ -635,5 +735,16 @@ export const api = {
     ) => request<FormResponse>(`/api/v1/public/forms/${slug}/submit`, { method: 'POST', body: JSON.stringify(body) }),
     createEventInfo: (body: { title: string; detail?: string; reporter?: string; time: string }) =>
       request<EventInfo>('/api/v1/public/events-info', { method: 'POST', body: JSON.stringify(body) }),
+  },
+  readingAnnotations: {
+    get: (surface: string, recordId: string) =>
+      request<{ marks: Record<string, unknown>[] }>(
+        `/api/v1/reading-annotations?surface=${encodeURIComponent(surface)}&record_id=${encodeURIComponent(recordId)}`
+      ),
+    put: (surface: string, recordId: string, marks: unknown[]) =>
+      request<{ marks: unknown[] }>('/api/v1/reading-annotations', {
+        method: 'PUT',
+        body: JSON.stringify({ surface, record_id: recordId, marks }),
+      }),
   },
 };

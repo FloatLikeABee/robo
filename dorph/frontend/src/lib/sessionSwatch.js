@@ -1,11 +1,11 @@
-export const SESSION_SWATCH_COLORS = [
-  '#3c2474',
-  '#5b34a8',
-  '#7c3aed',
-  '#8b5cf6',
-  '#6d3cc4',
-  '#4c2f8a',
-];
+import { getTheme } from './themes/registry';
+
+export function sessionSwatchColors(tokens) {
+  const t = tokens || getTheme().tokens;
+  return [t.accent, t.highlight, t.success, t.accentDim, t.highlightSoft, t.accentSoft];
+}
+
+export const SESSION_SWATCH_COLORS = sessionSwatchColors(getTheme('twilight').tokens);
 
 function hashSessionId(id) {
   const s = String(id || '');
@@ -14,15 +14,16 @@ function hashSessionId(id) {
   return h;
 }
 
-export function sessionColorsFor(ids) {
+export function sessionColorsFor(ids, tokens) {
+  const palette = sessionSwatchColors(tokens);
   const colors = [];
   let previous = null;
   (ids || []).forEach((id) => {
-    const n = SESSION_SWATCH_COLORS.length;
+    const n = palette.length;
     const start = hashSessionId(id) % n;
-    let color = SESSION_SWATCH_COLORS[start];
+    let color = palette[start];
     for (let k = 0; k < n; k += 1) {
-      const candidate = SESSION_SWATCH_COLORS[(start + k) % n];
+      const candidate = palette[(start + k) % n];
       if (candidate !== previous) {
         color = candidate;
         break;

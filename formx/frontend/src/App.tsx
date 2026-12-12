@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { PublicForm } from './pages/PublicForm';
 import { PublicEventInfoSubmit } from './pages/PublicEventInfoSubmit';
 import { EventsInfo } from './pages/EventsInfo';
+import { StudyNotebook } from './pages/StudyNotebook';
 import { PublicAISheet } from './pages/PublicAISheet';
 import { Login } from './pages/Login';
 import { getAuthToken, AUTH_EXPIRED_EVENT } from './lib/api';
@@ -35,9 +36,10 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
-          <Route index element={<Navigate to="/events-info" replace />} />
+          <Route index element={<Navigate to="/study-notebook" replace />} />
           <Route path="forms" element={<Navigate to="/events-info" replace />} />
           <Route path="events-info" element={<EventsInfo />} />
+          <Route path="study-notebook" element={<StudyNotebook />} />
           <Route path="survey-bot" element={<Navigate to="/events-info" replace />} />
           <Route path="settings" element={<Navigate to="/events-info" replace />} />
           <Route path="forms/new" element={<Navigate to="/events-info" replace />} />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -44,6 +44,7 @@ import api, {
   getScholarForgeDownloadUrl,
   streamScholarForge,
 } from '../services/api';
+import { structureFooterAction } from '../scholarForgeFooter';
 
 const WORKFLOW_STEPS = [
   'Setup',
@@ -165,6 +166,10 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
   const [streamLog, setStreamLog] = useState('');
   const [streamError, setStreamError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamAction, setStreamAction] = useState('');
+  const [statusLine, setStatusLine] = useState('');
+  const generateBtnRef = useRef(null);
+  const announcedPlanRef = useRef(false);
   const [clarificationForm, setClarificationForm] = useState(null);
   const [clarifyAnswers, setClarifyAnswers] = useState({});
   const [structure, setStructure] = useState(null);
@@ -200,6 +205,17 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
     [clarificationForm, clarifySubmitted],
   );
 
+  useEffect(() => {
+    if (!finalPlan) {
+      announcedPlanRef.current = false;
+      return;
+    }
+    if (!isStreaming && !announcedPlanRef.current) {
+      announcedPlanRef.current = true;
+      generateBtnRef.current?.focus();
+    }
+  }, [finalPlan, isStreaming]);
+
   const resetWorkflow = useCallback(() => {
     setActiveStep(0);
     setStreamLog('');
@@ -208,6 +224,8 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
     setClarifyAnswers({});
     setStructure(null);
     setFinalPlan('');
+    setStatusLine('');
+    announcedPlanRef.current = false;
     setOutputPdfId(null);
     setOutputMdId(null);
     setConfirmNotes('');
@@ -391,15 +409,20 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
   const appendLog = (msg) => setStreamLog((prev) => `${prev}${msg}\n`);
 
   const runStream = async (action, onEvent, body = {}) => {
-    if (!selected) return;
+    if (!selected || isStreaming) return;
     setIsStreaming(true);
+    setStreamAction(action);
     setStreamError('');
+    if (action === 'generate') setStatusLine('Document generation in progress.');
     try {
       await streamScholarForge(selected.id, action, (evt) => {
         if (evt.type === 'log') appendLog(evt.message);
         if (evt.type === 'heartbeat') appendLog(`… ${evt.message}`);
         if (evt.type === 'delta' && evt.text) appendLog(evt.text);
-        if (evt.type === 'error') setStreamError(evt.message);
+        if (evt.type === 'error') {
+          setStreamError(evt.message);
+          appendLog(evt.message);
+        }
         if (onEvent) onEvent(evt);
       }, body);
       const refreshed = await api.getScholarForgeProject(selected.id);
@@ -410,6 +433,7 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
       setStreamError(err.message || 'Stream failed');
     } finally {
       setIsStreaming(false);
+      setStreamAction('');
     }
   };
 
@@ -477,6 +501,8 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
       if (evt.type === 'plan') {
         setFinalPlan(evt.final_plan);
         setActiveStep(4);
+        appendLog('Writing plan ready.');
+        setStatusLine('Writing plan saved. Generate document is now available.');
       }
     },
     { confirmed: true, notes: confirmNotes },
@@ -526,6 +552,7 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
         setOutputPdfId(evt.pdf_id || null);
         setOutputMdId(evt.markdown_id);
         setActiveStep(5);
+        setStatusLine('Document ready. PDF and Markdown downloads are available.');
       }
     });
   };
@@ -684,19 +711,35 @@ const ScholarForge = ({ suppressModuleHeader = false }) => {
           alignItems: 'center',
         }}
       >
+        <Box role="status" sx={{ flex: '1 0 100%', fontSize: '0.75rem', minHeight: '1.2em' }}>
+          {statusLine}
+        </Box>
         <Button size="small" variant="outlined" onClick={handleSaveStructure}>
           Save edits
         </Button>
         <TextField
           size="small"
-          placeholder="Confirmation notes (optional)"
+          label="Confirmation notes (optional)"
           value={confirmNotes}
           onChange={(e) => setConfirmNotes(e.target.value)}
           sx={{ flex: 1, minWidth: 160 }}
         />
-        <Button size="small" variant="contained" onClick={handleConfirmStructure} disabled={isStreaming}>
-          Confirm & build plan
-        </Button>
+        {structureFooterAction(finalPlan) === 'generate' ? (
+          <Button
+            ref={generateBtnRef}
+            size="small"
+            variant="contained"
+            onClick={handleGenerate}
+            disabled={isStreaming}
+            aria-label={streamAction === 'generate' ? 'Generating document…' : 'Generate document'}
+          >
+            {streamAction === 'generate' ? 'Generating document…' : 'Generate document'}
+          </Button>
+        ) : (
+          <Button size="small" variant="contained" onClick={handleConfirmStructure} disabled={isStreaming}>
+            Confirm & build plan
+          </Button>
+        )}
       </Box>
     );
   };

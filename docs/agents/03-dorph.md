@@ -42,10 +42,13 @@ Drawer order in `AppDrawer.js` (base `/dorphdata`):
 | Research | `/dorphdata/research` |
 | Event Logs | `/dorphdata/event-logs` |
 | Contents & Data | `/dorphdata/contents-data` |
+| Documents | `/dorphdata/documents` |
 
-These are the drawer items, not a claim that no other `/dorphdata` route exists. `/dorphdata/generic-data` and `/dorphdata/content-maker` redirect into Contents & Data (`?tab=publish` for the HTML publisher). `/dorphdata/settings` and `/dorphdata/configuration` redirect to `/dorphdata/contents-data`.
+Documents is Articles and ScholarForge. Chapter generation, thesis compose, review, revise, and PDF export call the bk document APIs (`/articles` and `/scholar-forge`). These are the drawer items, not a claim that no other `/dorphdata` route exists. `/dorphdata/generic-data` and `/dorphdata/content-maker` redirect into Contents & Data (`?tab=publish` for the HTML publisher). `/dorphdata/settings` and `/dorphdata/configuration` redirect to `/dorphdata/contents-data`.
 
 Case tasks require `start_at` / `end_at`. Do not add Dorph AI / Notes header shortcuts on the DorphNotes chrome; chat is the Dorph AI SPA.
+
+**HTML workspace (sticky notes):** On Stories, Timelines, Research, and case-task **HTML** tabs, **Open workspace** launches a full-screen modal over the rendered HTML. The toolbar adds 200×200 translucent sticky notes with a drag header; positions and text persist per operator via `reading_annotation` and never enter stored or published HTML. Event Logs **Study Notes** use the same workspace (**Open HTML workspace** on a note); line-number comments in the editor were removed in favor of free-position stickies.
 
 ## Research
 

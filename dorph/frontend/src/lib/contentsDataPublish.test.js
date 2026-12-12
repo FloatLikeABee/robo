@@ -13,11 +13,11 @@ test('publish payload is name, dark theme, and html_content', () => {
   const payload = buildPublishPayload(record);
   expect(payload.name).toBe('Q1 <sales>');
   expect(payload.theme).toBe('dark');
-  expect(payload.html_content).toContain('background:#221c34');
-  expect(payload.html_content).toContain('#322a4a');
-  expect(payload.html_content).toContain('#8b5cf6');
-  expect(payload.html_content).toContain('#a78bfa');
-  expect(payload.html_content).toContain('#f97316');
+  expect(payload.html_content).toContain('background:#11151B');
+  expect(payload.html_content).toContain('#191F28');
+  expect(payload.html_content).toContain('#65D6C4');
+  expect(payload.html_content).toContain('#83B9FF');
+  expect(payload.html_content).toContain('#55C99A');
   expect(payload.html_content).toContain('<h1>Q1 &lt;sales&gt;</h1>');
   expect(payload.html_content).toContain('Revenue rose.');
   expect(payload.html_content).toContain('Watch returns.');

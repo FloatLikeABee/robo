@@ -36,10 +36,10 @@ func BuildFormHTMLPrompt(formJSON string, formName string, formDescription strin
 
 	promptBuilder.WriteString("Theme (STRICT, dark only):\n")
 	promptBuilder.WriteString("- Font: Arial, Helvetica Neue, Helvetica, sans-serif.\n")
-	promptBuilder.WriteString("- Background: dark purple (#221c34). Do not use a light page.\n")
-	promptBuilder.WriteString("- Text: light (#f4f0fa) with clear heading sizes and spacing.\n")
-	promptBuilder.WriteString("- Accents: use several, not one hue. #8b5cf6 for links, #a78bfa for section headings, #f97316 for a third accent. Hex values only; never write a colour name before a hex.\n")
-	promptBuilder.WriteString("- Inputs: dark cards (#322a4a) with light text and a visible border (#3d3458).\n\n")
+	promptBuilder.WriteString("- Background: dark (#11151B). Do not use a light page.\n")
+	promptBuilder.WriteString("- Text: light (#E5EDF5) with clear heading sizes and spacing.\n")
+	promptBuilder.WriteString("- Accents: use several, not one hue. #65D6C4 for links, #83B9FF for section headings, #55C99A for a third accent. Hex values only; never write a colour name before a hex.\n")
+	promptBuilder.WriteString("- Inputs: dark cards (#191F28) with light text and a visible border (#34404D).\n\n")
 
 	promptBuilder.WriteString("Form Information:\n")
 	if formName != "" {

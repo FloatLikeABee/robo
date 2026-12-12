@@ -1095,7 +1095,7 @@
 
   .ai-response-time {
     text-align: right;
-    color: var(--color-accent, #8b5cf6);
+    color: var(--color-accent, #65D6C4);
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;
     opacity: 0.9;

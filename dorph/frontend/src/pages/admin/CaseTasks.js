@@ -18,6 +18,7 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
@@ -31,9 +32,11 @@ import CaseTaskEmailDialog from '../../components/admin/CaseTaskEmailDialog';
 import RecordAttachmentsPanel from '../../components/admin/RecordAttachmentsPanel';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { buildCaseTaskHTML, buildCaseTaskMarkdown } from './caseTaskViewDocs';
-import { darkPreviewIframeSx, withDarkPreviewSrcDoc } from '../../lib/darkPreviewSrcDoc';
+import { AnnotatedHtmlFrame } from '../../components/admin/AnnotatedHtmlFrame';
+import { HtmlStickyWorkspace } from '../../components/admin/HtmlStickyWorkspace';
 import MarkdownEditor from '../../components/admin/MarkdownEditor';
 import { filterStickNotes, stickerColorMap, stickerTitleColorMap } from '../../lib/stickNotes';
+import { stickColumns, stickPage, stickPageSize } from '../../lib/stickNotePage';
 
 const MAP_CENTER = [39.8283, -98.5795];
 
@@ -229,6 +232,7 @@ export default function CaseTasks() {
   const { confirm } = useConfirm();
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState('');
+  const [notePage, setNotePage] = useState(0);
   const [members, setMembers] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -248,10 +252,15 @@ export default function CaseTasks() {
   const [aiFile, setAiFile] = useState(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState('');
-  const [detailsTab, setDetailsTab] = useState('details');
+  const [detailsTab, setDetailsTab] = useState('html');
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const stickerColors = useMemo(() => stickerColorMap(rows), [rows]);
   const stickerTitleColors = useMemo(() => stickerTitleColorMap(rows), [rows]);
   const visibleRows = useMemo(() => filterStickNotes(rows, query), [rows, query]);
+  const phoneNotes = useMediaQuery('(max-width:390px)');
+  const notePageSize = stickPageSize(phoneNotes ? 390 : 1280);
+  const noteColumns = stickColumns(phoneNotes ? 390 : 1280);
+  const noteWindow = stickPage(visibleRows, notePage, notePageSize);
 
   const recipientOptions = useMemo(() => {
     const out = [];
@@ -347,7 +356,7 @@ export default function CaseTasks() {
     setAttachments([]);
     setDetailError('');
     setDetailInfo('');
-    setDetailsTab('details');
+    setDetailsTab('html');
     resetAiMaterial();
     setDialogOpen(true);
   };
@@ -358,7 +367,7 @@ export default function CaseTasks() {
     setDetailInfo('');
     setDetailEditorMode('preview');
     setAttachments([]);
-    setDetailsTab('details');
+    setDetailsTab('html');
     const full = await tranApi.get(tranEndpoints.caseTaskFull(row.id));
     const data = full.data || {};
     const apiAssignees = Array.isArray(data.assignees) ? data.assignees : [];
@@ -569,7 +578,10 @@ export default function CaseTasks() {
             fullWidth
             placeholder="Search stick notes"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setNotePage(0);
+            }}
             inputProps={{ 'aria-label': 'Search stick notes' }}
           />
           {query.trim() && visibleRows.length === 0 ? (
@@ -578,34 +590,35 @@ export default function CaseTasks() {
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+              gridTemplateColumns: `repeat(${noteColumns}, minmax(0, 1fr))`,
+              gridAutoRows: '220px',
               gap: '8px',
+              overflowX: 'hidden',
             }}
           >
-            {visibleRows.map((row) => (
+            {noteWindow.items.map((row) => (
               <Card
                 key={row.id}
                 variant="outlined"
                 sx={{
-                  aspectRatio: '1',
-                  width: '100%',
+                  height: '100%',
                   minHeight: 0,
-                  alignSelf: 'start',
                   overflow: 'hidden',
                   display: 'flex',
-                  bgcolor: stickerColors.get(row.id) || '#fde68a',
-                  color: '#1a1423',
+                  bgcolor: stickerColors.get(row.id) || '#191F28',
+                  color: '#E5EDF5',
+                  borderRadius: '16px',
                   borderColor: 'transparent',
                 }}
               >
-                <CardActionArea sx={{ height: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch', p: 0 }} onClick={() => openEdit(row)}>
+                <CardActionArea sx={{ height: '100%', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'stretch', p: 0 }} onClick={() => openEdit(row)}>
                   <Box
                     sx={{
                       flexShrink: 0,
                       px: 1.5,
                       py: 1.25,
-                      bgcolor: stickerTitleColors.get(row.id) || '#d97706',
-                      color: '#fff',
+                      bgcolor: stickerTitleColors.get(row.id) || '#3AA99A',
+                      color: '#E5EDF5',
                     }}
                   >
                     <Typography
@@ -631,10 +644,9 @@ export default function CaseTasks() {
                         color: 'inherit',
                         lineHeight: 1.45,
                         display: '-webkit-box',
-                        WebkitLineClamp: 8,
+                        WebkitLineClamp: 6,
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
-                        whiteSpace: 'pre-wrap',
                       }}
                       title={row.description || ''}
                     >
@@ -644,6 +656,15 @@ export default function CaseTasks() {
                 </CardActionArea>
               </Card>
             ))}
+          </Box>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1 }}>
+            {noteWindow.page > 0 ? (
+              <Button size="small" onClick={() => setNotePage(noteWindow.page - 1)}>Previous</Button>
+            ) : null}
+            <Typography variant="body2">{noteWindow.page + 1} / {noteWindow.pages}</Typography>
+            {noteWindow.page < noteWindow.pages - 1 ? (
+              <Button size="small" onClick={() => setNotePage(noteWindow.page + 1)}>Next</Button>
+            ) : null}
           </Box>
         </Box>
       )}
@@ -689,9 +710,9 @@ export default function CaseTasks() {
           variant="scrollable"
           allowScrollButtonsMobile
         >
-          <Tab value="details" label="Details" sx={{ minHeight: 42, textTransform: 'none' }} />
-          <Tab value="markdown" label="Markdown" sx={{ minHeight: 42, textTransform: 'none' }} />
           <Tab value="html" label="HTML" sx={{ minHeight: 42, textTransform: 'none' }} />
+          <Tab value="markdown" label="Markdown" sx={{ minHeight: 42, textTransform: 'none' }} />
+          <Tab value="details" label="Details" sx={{ minHeight: 42, textTransform: 'none' }} />
         </Tabs>
         <Box
           sx={{
@@ -718,14 +739,20 @@ export default function CaseTasks() {
             </Box>
           ) : null}
           {detailsTab === 'html' ? (
-            <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
-              <Box
-                component="iframe"
-                title="Case/task HTML preview"
-                srcDoc={withDarkPreviewSrcDoc(viewHTML)}
-                sandbox=""
-                sx={darkPreviewIframeSx}
-              />
+            <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <Stack direction="row" spacing={1} sx={{ p: 1, flexShrink: 0, bgcolor: '#0b1220' }}>
+                <Button size="small" variant="outlined" onClick={() => setWorkspaceOpen(true)} disabled={!editing?.id}>
+                  Open workspace
+                </Button>
+              </Stack>
+              <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
+                <AnnotatedHtmlFrame
+                  title="Case/task HTML preview"
+                  html={viewHTML}
+                  surface="case-task-html"
+                  recordId={editing?.id}
+                />
+              </Box>
             </Box>
           ) : null}
           {detailsTab === 'details' ? (
@@ -948,6 +975,17 @@ export default function CaseTasks() {
           setLocationDialogOpen(false);
         }}
       />
+
+      {editing?.id ? (
+        <HtmlStickyWorkspace
+          open={workspaceOpen}
+          onClose={() => setWorkspaceOpen(false)}
+          title={editing.title || 'Case / task'}
+          html={viewHTML}
+          surface="case-task-html"
+          recordId={editing.id}
+        />
+      ) : null}
     </Box>
   );
 }

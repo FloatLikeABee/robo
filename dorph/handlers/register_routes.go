@@ -65,6 +65,7 @@ func RegisterAPIRoutes(r *gin.Engine, h *Handlers) {
 	r.DELETE("/api/knowledge/files/:id", h.DeleteKnowledgeFile)
 	r.GET("/api/graph/health", h.GraphHealth)
 	r.POST("/api/graph/search", h.GraphSearch)
+	r.GET("/api/graph/explore", h.GraphExplore)
 
 	r.GET("/api/products/files", h.ListProductsHandler)
 	r.GET("/products/index.html", func(c *gin.Context) {
@@ -189,6 +190,8 @@ func RegisterAPIRoutes(r *gin.Engine, h *Handlers) {
 	r.POST("/api/tran/timelines/:id/publish", h.PublishTimeline)
 	r.GET("/api/tran/public/timelines/:slug", h.ServePublicTimeline)
 	r.DELETE("/api/tran/timelines/:id", h.DeleteTimeline)
+	r.GET("/api/tran/reading-annotations", h.GetReadingAnnotations)
+	r.PUT("/api/tran/reading-annotations", h.PutReadingAnnotations)
 	r.GET("/api/tran/research", h.ListResearch)
 	r.POST("/api/tran/research", h.CreateResearch)
 	r.GET("/api/tran/research/:id", h.GetResearch)

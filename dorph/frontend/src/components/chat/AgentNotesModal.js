@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
-import { noteSelectionAfterLoad } from '../../lib/agentNotesSelection';
+import { agentNoteTone } from '../../lib/agentNotesBento';
 import { onSheetKeyDown } from '../../lib/phoneSheet';
+import './AgentNotesModal.css';
 
 // ponytail: overlay chrome is copied from the AI tools drawer, with the dialog
 // contract from onSheetKeyDown. Ceiling: Skills and AI tools keep their own
@@ -25,11 +26,20 @@ function focusIfConnected(el) {
 
 export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocusRef }) {
   const [notes, setNotes] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [openNote, setOpenNote] = useState(null);
+  const [notePage, setNotePage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const closeRef = useRef(null);
   const panelRef = useRef(null);
+  const notebookRef = useRef(false);
+  notebookRef.current = Boolean(openNote);
+  const notebookElRef = useRef(null);
+  const backRef = useRef(null);
+
+  useEffect(() => {
+    if (openNote) backRef.current?.focus();
+  }, [openNote]);
 
   useEffect(() => {
     let live = true;
@@ -39,7 +49,6 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
         if (!live) return;
         const rows = Array.isArray(res.data) ? res.data : [];
         setNotes(rows);
-        setSelectedId((current) => noteSelectionAfterLoad(rows, current));
       })
       .catch((err) => {
         if (!live) return;
@@ -62,10 +71,14 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
       if (event.key === 'Escape' || event.key === 'Tab') event.stopPropagation();
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (notebookRef.current) {
+          setOpenNote(null);
+          return;
+        }
         onClose();
         return;
       }
-      onSheetKeyDown(event, panelRef.current, onClose);
+      onSheetKeyDown(event, notebookElRef.current || panelRef.current, onClose);
     };
     window.addEventListener('keydown', onKey, true);
     const prevOverflow = document.body.style.overflow;
@@ -78,16 +91,19 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
     };
   }, [onClose, restoreFocusRef, fallbackFocusRef]);
 
-  const selected = notes.find((row) => row.id === selectedId) || null;
+  const pageSize = typeof window !== 'undefined' && window.matchMedia('(max-width: 390px)').matches ? 4 : 8;
+  const pages = Math.max(1, Math.ceil(notes.length / pageSize) || 1);
+  const page = Math.min(notePage, pages - 1);
+  const cards = notes.slice(page * pageSize, page * pageSize + pageSize);
 
   // The agent shell sets .chat-container to display:contents, so an in-tree
   // overlay becomes a grid item and gets clipped. Portal to body like a real overlay.
   return createPortal(
     <div
-      className="hybrid-drawer-overlay"
+      className="hybrid-drawer-overlay agent-notes-overlay"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !openNote) onClose();
       }}
     >
       <div
@@ -118,7 +134,7 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
               {error}
             </p>
           ) : null}
-          <div className={`agent-notes-layout${selected ? ' is-detail' : ''}`}>
+          <div className="agent-notes-layout">
             <div className="agent-notes-list">
               {loading ? <p className="agent-notes-empty">Loading notes…</p> : null}
               {!loading && !error && notes.length === 0 ? (
@@ -126,12 +142,13 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
                   Agents post notes for this sign-in with the Dorph note tool. Nothing from an agent is here yet.
                 </p>
               ) : null}
-              {notes.map((row) => (
+              {cards.map((row) => (
                 <button
                   key={row.id}
                   type="button"
-                  className={`agent-notes-row${row.id === selectedId ? ' is-selected' : ''}`}
-                  onClick={() => setSelectedId(row.id)}
+                  data-tone={agentNoteTone(row.id)}
+                  className="agent-notes-row"
+                  onClick={() => setOpenNote(row)}
                 >
                   <span className="agent-notes-title">{row.title || '(Note)'}</span>
                   <span className="agent-notes-meta">
@@ -142,27 +159,46 @@ export default function AgentNotesModal({ onClose, restoreFocusRef, fallbackFocu
                 </button>
               ))}
             </div>
-            <div className="agent-notes-detail">
-              <button type="button" className="agent-notes-back" onClick={() => setSelectedId(null)}>
-                Back
-              </button>
-              {selected ? (
-                <>
-                  <h2>{selected.title || '(Note)'}</h2>
-                  <p className="agent-notes-meta">
-                    {noteTime(selected.created_on)}
-                    {noteTime(selected.created_on) ? ' · ' : ''}
-                    {noteStatus(selected)}
-                  </p>
-                  <div className="agent-notes-body">{selected.body || ''}</div>
-                </>
-              ) : (
-                <p className="agent-notes-empty">Select a note to read it.</p>
-              )}
-            </div>
           </div>
         </div>
+        {pages > 1 ? (
+          <nav className="agent-notes-pager" aria-label="Agent notes pages">
+            <button type="button" disabled={page === 0} onClick={() => setNotePage(page - 1)}>Previous</button>
+            <span>{page + 1} / {pages}</span>
+            <button type="button" disabled={page >= pages - 1} onClick={() => setNotePage(page + 1)}>Next</button>
+          </nav>
+        ) : null}
       </div>
+      {openNote ? (
+        <div
+          className="agent-notes-notebook-layer"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setOpenNote(null);
+          }}
+        >
+          <article
+            ref={notebookElRef}
+            className="agent-notes-notebook"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="agent-notes-notebook-title"
+          >
+            <div className="agent-notes-notebook-top">
+              <button ref={backRef} type="button" className="agent-notes-back" onClick={() => setOpenNote(null)}>
+                Back
+              </button>
+            </div>
+            <h2 id="agent-notes-notebook-title">{openNote.title || '(Note)'}</h2>
+            <p className="agent-notes-meta">
+              {noteTime(openNote.created_on)}
+              {noteTime(openNote.created_on) ? ' · ' : ''}
+              {noteStatus(openNote)}
+            </p>
+            <div className="agent-notes-body">{openNote.body || ''}</div>
+          </article>
+        </div>
+      ) : null}
     </div>,
     document.body
   );

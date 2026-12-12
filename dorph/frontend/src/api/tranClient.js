@@ -17,6 +17,16 @@ tranApi.interceptors.request.use((config) => {
     h.Authorization = `Bearer ${t}`;
     config.headers = h;
   }
+  // The instance default is application/json. Left in place, axios turns FormData
+  // into JSON and the chat handler rejects the upload as an invalid request.
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+    if (typeof config.headers.setContentType === 'function') {
+      config.headers.setContentType(null);
+    } else {
+      delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
+    }
+  }
   return config;
 });
 
@@ -95,6 +105,7 @@ export const tranEndpoints = {
   bigNoteResponseAnalyze: (id, responseId) => `/api/tran/big-notes/${id}/responses/${responseId}/analyze`,
   bigNoteAnalyzeAll: (id) => `/api/tran/big-notes/${id}/analyze`,
   timelines: '/api/tran/timelines',
+  readingAnnotations: '/api/tran/reading-annotations',
   timeline: (id) => `/api/tran/timelines/${id}`,
   timelinePublish: (id) => `/api/tran/timelines/${id}/publish`,
   research: '/api/tran/research',

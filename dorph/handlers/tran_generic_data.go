@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,9 +21,8 @@ import (
 )
 
 const (
-	genericDataMaxImportBytes  = 20 << 20
-	genericDataMaxCSVRows      = 5000
-	genericDataAnalyzeMaxRunes = 12000
+	genericDataMaxImportBytes = 20 << 20
+	genericDataMaxCSVRows     = 5000
 )
 
 const genericDataListCols = `id, title, source_type, source_filename, record_count, description, ai_analysis, created_on, last_updated`
@@ -324,7 +324,7 @@ func (h *Handlers) AnalyzeGenericData(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Tran SQL store not configured"})
 		return
 	}
-	if h.aiService == nil {
+	if h == nil || !h.aiReady() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI service not configured"})
 		return
 	}
@@ -348,10 +348,18 @@ func (h *Handlers) AnalyzeGenericData(c *gin.Context) {
 	sourceType := fmt.Sprint(m["source_type"])
 	filename := fmt.Sprint(m["source_filename"])
 	excerpt := genericDataExcerptForAnalysis(m)
-	prompt := genericDataAnalysisPrompt(title, sourceType, filename, excerpt)
+	packed, err := h.packSource(c.Request.Context(), excerpt, genericDataDigestInstruction)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errSourceTooLarge) {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	prompt := genericDataAnalysisPrompt(title, sourceType, filename, packed)
 
-	ctx := context.Background()
-	out, err := h.aiService.ChatCompletion(ctx, []ai.DashScopeMessage{{Role: "user", Content: prompt}})
+	out, err := h.moduleComplete(c.Request.Context(), prompt)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -744,18 +752,18 @@ func genericDataExcerptForAnalysis(m map[string]interface{}) string {
 	switch v := detailRaw.(type) {
 	case string:
 		if err := json.Unmarshal([]byte(v), &detail); err != nil {
-			return truncateRunes(v, genericDataAnalyzeMaxRunes)
+			return v
 		}
 	case map[string]interface{}:
 		detail = v
 	default:
 		b, _ := json.Marshal(v)
-		return truncateRunes(string(b), genericDataAnalyzeMaxRunes)
+		return string(b)
 	}
 
 	var parts []string
 	if md, ok := detail["content_markdown"].(string); ok && strings.TrimSpace(md) != "" {
-		parts = append(parts, truncateRunes(md, genericDataAnalyzeMaxRunes/2))
+		parts = append(parts, md)
 	}
 
 	sourceType := fmt.Sprint(m["source_type"])
@@ -796,9 +804,9 @@ func genericDataExcerptForAnalysis(m map[string]interface{}) string {
 	}
 	if len(parts) == 0 {
 		b, _ := json.MarshalIndent(detail, "", "  ")
-		return truncateRunes(string(b), genericDataAnalyzeMaxRunes)
+		return string(b)
 	}
-	return truncateRunes(strings.Join(parts, "\n\n"), genericDataAnalyzeMaxRunes)
+	return strings.Join(parts, "\n\n")
 }
 
 func genericDataAnalysisPrompt(title, sourceType, filename, excerpt string) string {

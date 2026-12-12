@@ -7,7 +7,7 @@ function read(rel) {
 
 test('DORPHTOOLS title is solid light ink', () => {
   const src = read('../../../../bk/frontend/src/components/Header.js');
-  expect(src).toMatch(/color:\s*'#f4f0fa'/);
+  expect(src).toMatch(/color:\s*'#E5EDF5'/);
   expect(src).not.toMatch(/WebkitTextFillColor:\s*'transparent'/);
 });
 

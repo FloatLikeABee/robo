@@ -1,23 +1,23 @@
 import { createTheme } from '@mui/material/styles';
 
-// Twilight glass. Source: dorph/frontend/src/App.css html[data-chat-theme='twilight'].
+// Obsidian & Aurora. Source: dorph/frontend/src/App.css html[data-chat-theme='twilight'].
 const colors = {
-  darkBlue: '#221c34',
-  darkerBlue: '#352e4a',
-  blue: '#3d3458',
-  lightBlue: '#4c4370',
-  highlight: '#f97316',
-  highlightDark: '#ea580c',
-  accent: '#8b5cf6',
-  accentLight: '#a78bfa',
-  accentDark: '#7c3aed',
-  darkGrey: '#352e4a',
-  black: '#1a1028',
-  lightGrey: '#4c4370',
-  midGrey: '#c4b8d4',
-  silver: '#c4b8d4',
-  textPrimary: '#f4f0fa',
-  textSecondary: '#c4b8d4',
+  darkBlue: '#11151B',
+  darkerBlue: '#151B23',
+  blue: '#191F28',
+  lightBlue: '#242D38',
+  highlight: '#83B9FF',
+  highlightDark: '#3B6FB0',
+  accent: '#65D6C4',
+  accentLight: '#8EE0D2',
+  accentDark: '#3AA99A',
+  darkGrey: '#151B23',
+  black: '#11151B',
+  lightGrey: '#242D38',
+  midGrey: '#91A0B1',
+  silver: '#91A0B1',
+  textPrimary: '#E5EDF5',
+  textSecondary: '#91A0B1',
 };
 
 const theme = createTheme({
@@ -27,7 +27,7 @@ const theme = createTheme({
       main: colors.accent,
       light: colors.accentLight,
       dark: colors.accentDark,
-      contrastText: colors.textPrimary,
+      contrastText: '#11151B',
     },
     secondary: {
       main: colors.silver,
@@ -37,7 +37,7 @@ const theme = createTheme({
     },
     background: {
       default: colors.darkBlue,
-      paper: '#322a4a',
+      paper: '#191F28',
     },
     text: {
       primary: colors.textPrimary,
@@ -53,7 +53,7 @@ const theme = createTheme({
       main: colors.accentLight,
     },
     success: {
-      main: '#00ff88',
+      main: '#55C99A',
     },
   },
   typography: {
@@ -214,12 +214,12 @@ const theme = createTheme({
             minHeight: 26,
           },
           '&.MuiButton-containedPrimary': {
-            background: `linear-gradient(135deg, ${colors.accent} 0%, ${colors.accentDark} 100%)`,
-            boxShadow: `0 4px 15px ${colors.accent}40, 0 0 20px ${colors.accent}20`,
+            background: colors.accent,
+            color: '#11151B',
+            boxShadow: 'none',
             '&:hover': {
-              background: `linear-gradient(135deg, ${colors.accentDark} 0%, ${colors.accent} 100%)`,
-              boxShadow: `0 6px 20px ${colors.accent}60, 0 0 30px ${colors.accent}30`,
-              transform: 'translateY(-2px)',
+              background: colors.accentLight,
+              boxShadow: 'none',
             },
           },
           '&.MuiButton-containedSecondary': {
@@ -384,9 +384,9 @@ const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          background: '#322a4a',
-          border: `2px solid ${colors.accent}40`,
-          boxShadow: `0 20px 60px ${colors.black}90, 0 0 40px ${colors.accent}20`,
+          background: '#191F28',
+          border: `1px solid ${colors.accent}`,
+          boxShadow: 'none',
         },
       },
     },

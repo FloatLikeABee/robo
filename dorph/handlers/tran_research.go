@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"idongivaflyinfa/ai"
 	"idongivaflyinfa/publish"
 
 	"github.com/gin-gonic/gin"
@@ -111,13 +110,7 @@ func researchTitleFromPrompt(prompt string) string {
 }
 
 func (h *Handlers) researchLLM(ctx context.Context, prompt string) (string, error) {
-	if researchLLMHook != nil {
-		return researchLLMHook(ctx, prompt)
-	}
-	if h == nil || h.aiService == nil {
-		return "", errors.New("AI service not configured")
-	}
-	return h.aiService.ChatCompletionLong(ctx, []ai.DashScopeMessage{{Role: "user", Content: prompt}})
+	return h.moduleComplete(ctx, prompt)
 }
 
 func (h *Handlers) researchOwnerKey(c *gin.Context) string {
@@ -216,51 +209,85 @@ func buildResearchHTML(title, markdown string) string {
 	return strings.Replace(buildTimelineHTML(title, markdown), ">Timeline<", ">Research<", 1)
 }
 
-func retrieveResearchChunks(db *sql.DB, researchID int, query string, limit int) []string {
-	if limit < 1 {
-		limit = 6
-	}
-	rows, err := db.Query(`SELECT text_content FROM research_chunk WHERE research_id = ?`, researchID)
+func loadResearchUploadText(db *sql.DB, researchID int) (string, error) {
+	fileRows, err := db.Query(`SELECT id FROM research_file WHERE research_id = ? ORDER BY id`, researchID)
 	if err != nil {
-		return nil
+		return "", err
 	}
-	defer rows.Close()
-	type scored struct {
-		score float64
-		text  string
-	}
-	var ranked []scored
-	for rows.Next() {
-		var text string
-		if err := rows.Scan(&text); err != nil {
-			return nil
+	var fileIDs []int
+	for fileRows.Next() {
+		var id int
+		if err := fileRows.Scan(&id); err != nil {
+			fileRows.Close()
+			return "", err
 		}
-		score := dorphgraph.TokenOverlapScore(query, text)
-		if score <= 0 {
+		fileIDs = append(fileIDs, id)
+	}
+	fileRows.Close()
+	if err := fileRows.Err(); err != nil {
+		return "", err
+	}
+	var files []string
+	for _, fileID := range fileIDs {
+		rows, err := db.Query(
+			`SELECT text_content FROM research_chunk WHERE research_id = ? AND file_id = ? ORDER BY chunk_index`,
+			researchID, fileID,
+		)
+		if err != nil {
+			return "", err
+		}
+		var chunks []string
+		for rows.Next() {
+			var text string
+			if err := rows.Scan(&text); err != nil {
+				rows.Close()
+				return "", err
+			}
+			chunks = append(chunks, text)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return "", err
+		}
+		if text := stitchResearchChunks(chunks); strings.TrimSpace(text) != "" {
+			files = append(files, text)
+		}
+	}
+	return strings.TrimSpace(strings.Join(files, "\n\n")), nil
+}
+
+func stitchResearchChunks(chunks []string) string {
+	if len(chunks) == 0 {
+		return ""
+	}
+	acc := chunks[0]
+	max := dorphgraph.DefaultChunkOverlap + 40
+	for _, cur := range chunks[1:] {
+		cur = strings.TrimSpace(cur)
+		if cur == "" {
 			continue
 		}
-		ranked = append(ranked, scored{score: score, text: text})
+		drop := overlapPrefix(acc, cur, max)
+		acc += string([]rune(cur)[drop:])
 	}
-	if len(ranked) == 0 {
-		return nil
+	return acc
+}
+
+func overlapPrefix(prev, cur string, max int) int {
+	pr := []rune(prev)
+	cr := []rune(cur)
+	if max > len(pr) {
+		max = len(pr)
 	}
-	for i := 0; i < len(ranked); i++ {
-		best := i
-		for j := i + 1; j < len(ranked); j++ {
-			if ranked[j].score > ranked[best].score {
-				best = j
-			}
+	if max > len(cr) {
+		max = len(cr)
+	}
+	for n := max; n > 0; n-- {
+		if string(pr[len(pr)-n:]) == string(cr[:n]) {
+			return n
 		}
-		ranked[i], ranked[best] = ranked[best], ranked[i]
 	}
-	if len(ranked) > limit {
-		ranked = ranked[:limit]
-	}
-	out := make([]string, 0, len(ranked))
-	for _, s := range ranked {
-		out = append(out, s.text)
-	}
-	return out
+	return 0
 }
 
 type researchUpload struct {
@@ -353,8 +380,33 @@ func researchSourcePack(prompt string, pieces []researchPiece) string {
 	return b.String()
 }
 
+func researchRoundNotes(pieces []researchPiece) string {
+	var b strings.Builder
+	for _, p := range pieces {
+		fmt.Fprintf(&b, "Round %d (%s)\n%s\nVerification: %s\n\n",
+			p.RoundIndex, p.Status, strings.TrimSpace(p.Markdown), strings.TrimSpace(p.Verification))
+	}
+	return strings.TrimSpace(b.String())
+}
+
 func (h *Handlers) synthesizeResearchConclusion(ctx context.Context, prompt string, pieces []researchPiece) string {
-	pack := researchSourcePack(prompt, pieces)
+	notes := researchRoundNotes(pieces)
+	packedPieces := pieces
+	if utf8.RuneCountInString(notes) > sourceCallBudgetRunes {
+		packed, err := h.packSource(ctx, notes, researchNotesDigestInstruction)
+		if err == nil && strings.TrimSpace(packed) != "" {
+			status := ""
+			if len(pieces) > 0 {
+				status = pieces[0].Status
+			}
+			packedPieces = []researchPiece{{
+				RoundIndex: 1,
+				Markdown:   packed,
+				Status:     status,
+			}}
+		}
+	}
+	pack := researchSourcePack(prompt, packedPieces)
 	composePrompt := researchComposePrefix + ` Write one professional document in the manner of a doctoral thesis or expert essay. Structure by argument, not by research-round order. Absorb the best-supported essence of every round; do not concatenate round write-ups; do not use Round 1…Round N as headings. Qualify uncertain or unverified claims. Markdown only. Do not invent numbers and do not return raw HTML.
 ` + documentShapePrompt + `
 
@@ -404,6 +456,16 @@ func (h *Handlers) runResearchJob(ctx context.Context, id int) {
 	_ = db.QueryRow(`SELECT COALESCE(MAX(round_index), 0) FROM research_piece WHERE research_id = ?`, id).Scan(&startRound)
 	startRound++
 	target := loadResearchRoundTarget(db, id)
+	upload, _ := loadResearchUploadText(db, id)
+	fileContext := ""
+	if strings.TrimSpace(upload) != "" {
+		packed, packErr := h.packSource(ctx, upload, researchFileDigestInstruction)
+		if packErr != nil {
+			_, _ = db.Exec(`UPDATE research SET status = 'error', error_text = ?, last_updated = CURRENT_TIMESTAMP WHERE id = ?`, packErr.Error(), id)
+			return
+		}
+		fileContext = packed
+	}
 
 	for round := startRound; round <= target; round++ {
 		if ctx.Err() != nil || researchJobCancelled(db, id) {
@@ -423,8 +485,6 @@ func (h *Handlers) runResearchJob(ctx context.Context, id int) {
 		}
 		notes, sources := researchWebGather(query)
 		srcJSON, _ := json.Marshal(sources)
-		ragHits := retrieveResearchChunks(db, id, query+" "+prompt, 6)
-		ragBlock := strings.Join(ragHits, "\n\n")
 		writePrompt := fmt.Sprintf(`Write markdown for research round %d of %d.
 Topic: %s
 Search query: %s
@@ -434,7 +494,7 @@ Uploaded file excerpts:
 %s
 Write 2-6 short paragraphs with headings. Do not invent citations.
 
-%s`, round, target, prompt, query, notes, ragBlock, dorphai.ReplyShapeInstructions)
+%s`, round, target, prompt, query, notes, fileContext, dorphai.ReplyShapeInstructions)
 		piece, wErr := h.researchLLM(ctx, writePrompt)
 		status := "ok"
 		if wErr != nil {

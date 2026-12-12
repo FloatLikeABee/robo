@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"unicode/utf8"
 
 	dorphdb "idongivaflyinfa/db"
 
 	"github.com/gin-gonic/gin"
+	"github.com/robo/dorphgraph"
 	"github.com/robo/webresearch"
 	_ "modernc.org/sqlite"
 )
@@ -342,5 +345,191 @@ func TestResearchComposePromptIncludesVisualFirst(t *testing.T) {
 	}
 	if strings.Contains(got, "Visual-first") || strings.Contains(got, "short caption") {
 		t.Fatalf("diagram-first leaked:\n%s", got)
+	}
+}
+
+func TestResearchRoundKeepsEveryShortChunk(t *testing.T) {
+	var b strings.Builder
+	var markers []string
+	for i := 0; i < 8; i++ {
+		m := "MARK" + string(rune('0'+i)) + "X"
+		markers = append(markers, m)
+		b.WriteString(m)
+		b.WriteString(strings.Repeat("w", 780))
+	}
+	src := b.String()
+	if utf8.RuneCountInString(src) > sourceCallBudgetRunes {
+		t.Fatalf("fixture %d exceeds one call", utf8.RuneCountInString(src))
+	}
+	chunks := dorphgraph.ChunkText(src, dorphgraph.DefaultChunkRunes, dorphgraph.DefaultChunkOverlap)
+	if len(chunks) < 8 {
+		t.Fatalf("chunks = %d, want at least 8", len(chunks))
+	}
+
+	sqlDB := openResearchDB(t)
+	h := &Handlers{TranMySQL: &dorphdb.TranSQL{DB: sqlDB}}
+	if _, err := sqlDB.Exec(`INSERT INTO research (user_id, owner_key, title, prompt, status) VALUES (1,'','T','chunk coverage','running')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ingestResearchFiles(sqlDB, 1, []researchUpload{{name: "notes.txt", raw: []byte(src)}}); err != nil {
+		t.Fatal(err)
+	}
+	var roundPrompt string
+	prevGather := researchWebGather
+	prevLLM := researchLLMHook
+	t.Cleanup(func() {
+		researchWebGather = prevGather
+		researchLLMHook = prevLLM
+	})
+	researchWebGather = func(query string) (string, []webresearch.Source) {
+		return "online", nil
+	}
+	researchLLMHook = func(_ context.Context, prompt string) (string, error) {
+		if strings.Contains(prompt, "Uploaded file excerpts:") && roundPrompt == "" {
+			roundPrompt = prompt
+		}
+		if strings.HasPrefix(prompt, researchComposePrefix) || strings.HasPrefix(prompt, researchCriticPrefix) {
+			return "# Done\n\nA single conclusion.", nil
+		}
+		if strings.Contains(prompt, "Propose one short") {
+			return "query", nil
+		}
+		if strings.HasPrefix(prompt, "You verify") {
+			return "Supported.", nil
+		}
+		return "Round draft.", nil
+	}
+	h.runResearchJob(context.Background(), 1)
+	if roundPrompt == "" {
+		t.Fatal("no round prompt")
+	}
+	for _, m := range markers {
+		if !strings.Contains(roundPrompt, m) {
+			t.Fatalf("round prompt missing %s", m)
+		}
+	}
+	if !strings.Contains(roundPrompt, src) {
+		t.Fatal("round prompt dropped the full upload")
+	}
+}
+
+func TestResearchLongUploadCondensesBeforeRounds(t *testing.T) {
+	src := "MARKER_HEAD\n\n" + strings.Repeat("sentence of source. ", 2000) + "\n\nMARKER_TAIL"
+	if utf8.RuneCountInString(src) < 40000 {
+		t.Fatalf("fixture %d", utf8.RuneCountInString(src))
+	}
+	sqlDB := openResearchDB(t)
+	h := &Handlers{TranMySQL: &dorphdb.TranSQL{DB: sqlDB}}
+	if _, err := sqlDB.Exec(`INSERT INTO research (user_id, owner_key, title, prompt, status) VALUES (1,'','T','long upload','running')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ingestResearchFiles(sqlDB, 1, []researchUpload{{name: "notes.txt", raw: []byte(src)}}); err != nil {
+		t.Fatal(err)
+	}
+	var condense, roundPrompt string
+	var mu sync.Mutex
+	prevGather := researchWebGather
+	prevLLM := researchLLMHook
+	t.Cleanup(func() {
+		researchWebGather = prevGather
+		researchLLMHook = prevLLM
+	})
+	researchWebGather = func(string) (string, []webresearch.Source) { return "online", nil }
+	researchLLMHook = func(_ context.Context, prompt string) (string, error) {
+		if strings.Contains(prompt, "List claims and the support") {
+			mu.Lock()
+			condense += prompt + "\n"
+			mu.Unlock()
+			return "claim-digest", nil
+		}
+		if strings.Contains(prompt, "Uploaded file excerpts:") {
+			mu.Lock()
+			if roundPrompt == "" {
+				roundPrompt = prompt
+			}
+			mu.Unlock()
+		}
+		if strings.HasPrefix(prompt, researchComposePrefix) || strings.HasPrefix(prompt, researchCriticPrefix) {
+			return "# Done\n\nA single conclusion.", nil
+		}
+		if strings.Contains(prompt, "Propose one short") {
+			return "query", nil
+		}
+		if strings.HasPrefix(prompt, "You verify") {
+			return "Supported.", nil
+		}
+		return "Round draft.", nil
+	}
+	h.runResearchJob(context.Background(), 1)
+	if !strings.Contains(condense, "MARKER_HEAD") || !strings.Contains(condense, "MARKER_TAIL") {
+		t.Fatal("condense calls missed a marker")
+	}
+	if roundPrompt == "" {
+		t.Fatal("no round prompt")
+	}
+	const mark = "Uploaded file excerpts:\n"
+	i := strings.Index(roundPrompt, mark)
+	if i < 0 {
+		t.Fatal("round prompt missing file context")
+	}
+	fileContext := roundPrompt[i+len(mark):]
+	if nl := strings.Index(fileContext, "\nWrite "); nl >= 0 {
+		fileContext = fileContext[:nl]
+	}
+	if utf8.RuneCountInString(fileContext) >= utf8.RuneCountInString(src) {
+		t.Fatalf("file context was not shorter: %d", utf8.RuneCountInString(fileContext))
+	}
+	if strings.Contains(fileContext, "MARKER_HEAD") || strings.Contains(roundPrompt, strings.Repeat("sentence of source. ", 20)) {
+		t.Fatal("round prompt kept raw upload chunks")
+	}
+	if !strings.Contains(fileContext, "claim-digest") {
+		t.Fatalf("file context %q", fileContext)
+	}
+}
+
+func TestResearchLongNotesCondenseBeforeConclusion(t *testing.T) {
+	notesA := strings.Repeat("alpha ", 3000)
+	notesB := strings.Repeat("beta ", 3000)
+	pieces := []researchPiece{
+		{RoundIndex: 1, Markdown: notesA, Verification: "sure", Status: "ok"},
+		{RoundIndex: 2, Markdown: notesB, Verification: "maybe", Status: "ok"},
+	}
+	if utf8.RuneCountInString(notesA+notesB) <= sourceCallBudgetRunes {
+		t.Fatal("fixture is not oversized")
+	}
+	var compose string
+	var digests []string
+	var mu sync.Mutex
+	prev := researchLLMHook
+	t.Cleanup(func() { researchLLMHook = prev })
+	researchLLMHook = func(_ context.Context, prompt string) (string, error) {
+		if strings.Contains(prompt, "Compress these research notes") {
+			mu.Lock()
+			digests = append(digests, prompt)
+			mu.Unlock()
+			return "short-findings", nil
+		}
+		if strings.HasPrefix(prompt, researchComposePrefix) {
+			compose = prompt
+			return "# Thesis\n\nDraft.", nil
+		}
+		if strings.HasPrefix(prompt, researchCriticPrefix) {
+			return "# Thesis\n\nPolished conclusion.", nil
+		}
+		return "other", nil
+	}
+	got := (&Handlers{}).synthesizeResearchConclusion(context.Background(), "energy", pieces)
+	if !strings.Contains(got, "Polished conclusion") {
+		t.Fatalf("conclusion %q", got)
+	}
+	joined := strings.Join(digests, "\n")
+	if !strings.Contains(joined, "alpha") || !strings.Contains(joined, "beta") {
+		t.Fatal("condense missed a round")
+	}
+	if !strings.Contains(compose, "short-findings") {
+		t.Fatal("conclusion prompt missing the digest")
+	}
+	if strings.Contains(compose, strings.Repeat("alpha ", 40)) {
+		t.Fatal("conclusion prompt kept the raw round pack")
 	}
 }

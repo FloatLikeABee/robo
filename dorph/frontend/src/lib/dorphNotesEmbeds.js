@@ -10,8 +10,8 @@ function isLoopback(raw) {
 export const DORPH_NOTES_EMBEDS = [
   {
     id: 'event-logs',
-    label: 'Event Logs',
-    path: '/events-info',
+    label: 'Study Notes',
+    path: '/study-notebook',
     start: './start-all.sh start formx-ui',
     devOrigin: 'http://localhost:19909',
   },

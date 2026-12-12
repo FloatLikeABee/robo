@@ -1,24 +1,29 @@
-export const CHAT_THEME_KEY = 'skool-ai-chat-theme';
-export const CHAT_THEME_DEFAULT = 'twilight';
+import {
+  DEFAULT_THEME_ID,
+  THEME_STORAGE_KEY,
+  applyTheme,
+  getTheme,
+  resolveThemeId,
+} from './themes/registry';
 
-/** Single product preset; migrates legacy dark/light keys once. */
+export const CHAT_THEME_KEY = THEME_STORAGE_KEY;
+export const CHAT_THEME_DEFAULT = DEFAULT_THEME_ID;
+
 export function resolveChatTheme() {
   try {
     const stored = localStorage.getItem(CHAT_THEME_KEY);
-    if (stored === CHAT_THEME_DEFAULT) {
-      return CHAT_THEME_DEFAULT;
+    const resolved = resolveThemeId(stored);
+    if (stored !== resolved) {
+      localStorage.setItem(CHAT_THEME_KEY, resolved);
     }
-    if (stored === 'dark' || stored === 'light' || !stored) {
-      localStorage.setItem(CHAT_THEME_KEY, CHAT_THEME_DEFAULT);
-      return CHAT_THEME_DEFAULT;
-    }
-    return stored;
+    return resolved;
   } catch {
-    return CHAT_THEME_DEFAULT;
+    return DEFAULT_THEME_ID;
   }
 }
 
-/** MUI admin palette mode (twilight maps to dark). */
 export function chatThemeToAdminMode(chatTheme) {
-  return chatTheme === 'light' ? 'light' : 'dark';
+  return getTheme(chatTheme).scheme === 'light' ? 'light' : 'dark';
 }
+
+export { applyTheme, resolveThemeId };

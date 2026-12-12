@@ -244,7 +244,7 @@ func (h *Handlers) ChatHandler(c *gin.Context) {
 	var genErr error
 	if h.ginEngine != nil {
 		memoryBlock := h.buildAgentMemoryPromptBlock(c, userID, sessionID, coord.Plan)
-		chatResponse, reasoning, toolLog, genErr = h.chatWithManagementTools(c, userID, sessionID, llmMessage, agentInstructions, req.SkillIDs, memoryBlock, nil)
+		chatResponse, reasoning, toolLog, genErr = h.chatWithManagementTools(c, userID, sessionID, llmMessage, agentInstructions, req.SkillIDs, memoryBlock, nil, nil)
 	} else {
 		skillsCtx := h.agentSkillsAndLessonsContext(c, req.SkillIDs)
 		agentExtra := agentInstructions

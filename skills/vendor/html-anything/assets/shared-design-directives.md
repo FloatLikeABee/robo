@@ -21,4 +21,4 @@ Design:
 - Clear heading hierarchy, 8px baseline, prose max ~65ch.
 - Contrast ≥ 4.5. Real user data only; no lorem ipsum.
 
-Dorph overlay (wins): Arial / Helvetica Neue / Helvetica / sans-serif; dark `#221c34`; text `#f4f0fa`; accents `#8b5cf6`, `#a78bfa`, `#f97316`.
+Dorph overlay (wins): Arial / Helvetica Neue / Helvetica / sans-serif; dark `#11151B`; text `#E5EDF5`; accents `#65D6C4`, `#83B9FF`, `#55C99A`.

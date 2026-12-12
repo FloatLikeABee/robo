@@ -24,6 +24,7 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
 import { normalizeColorConfig, normalizeHex } from './colorTagResolve';
+import { getTheme } from '../../lib/themes/registry';
 import {
   newRuleId,
   inferFieldKind,
@@ -56,7 +57,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
         field: r.field || fieldOptions[0]?.field || '',
         op: r.op || 'equals',
         value: r.value != null ? String(r.value) : '',
-        color: normalizeHex(r.color) || '#3b82f6',
+        color: normalizeHex(r.color) || getTheme().tokens.accent,
       }))
     );
     setGroups(
@@ -65,7 +66,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
         priority: Number(g.priority) || 0,
         field: g.field || fieldOptions[0]?.field || '',
         value: g.value != null ? String(g.value) : '',
-        color: normalizeHex(g.color) || '#a78bfa',
+        color: normalizeHex(g.color) || getTheme().tokens.highlight,
       }))
     );
   }, [config, fieldOptions]);
@@ -90,14 +91,14 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
           field: r.field,
           op: r.op || 'equals',
           value: r.value,
-          color: normalizeHex(r.color) || '#3b82f6',
+          color: normalizeHex(r.color) || getTheme().tokens.accent,
         })),
         groups: groups.map((g, i) => ({
           id: g.id,
           priority: g.priority != null ? Number(g.priority) : i,
           field: g.field,
           value: g.value,
-          color: normalizeHex(g.color) || '#a78bfa',
+          color: normalizeHex(g.color) || getTheme().tokens.highlight,
         })),
       };
       await tranApi.put(tranEndpoints.gridColorConfig, {
@@ -124,7 +125,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
         field: f,
         op: ops[0]?.value || 'contains',
         value: '',
-        color: '#3b82f6',
+        color: getTheme().tokens.accent,
       },
     ]);
   };
@@ -137,7 +138,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
         priority: prev.length,
         field: fieldOptions[0]?.field || '',
         value: '',
-        color: '#a78bfa',
+        color: getTheme().tokens.highlight,
       },
     ]);
   };
@@ -278,7 +279,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
                     />
                     <input
                       type="color"
-                      value={normalizeHex(rule.color) || '#3b82f6'}
+                      value={normalizeHex(rule.color) || getTheme().tokens.accent}
                       onChange={(e) =>
                         setRules((prev) =>
                           prev.map((r) => (r.id === rule.id ? { ...r, color: e.target.value } : r))
@@ -378,7 +379,7 @@ export default function ColorTagsModal({ open, onClose, gridKey, columns = [], c
                   />
                   <input
                     type="color"
-                    value={normalizeHex(g.color) || '#a78bfa'}
+                    value={normalizeHex(g.color) || getTheme().tokens.highlight}
                     onChange={(e) =>
                       setGroups((prev) =>
                         prev.map((x) => (x.id === g.id ? { ...x, color: e.target.value } : x))

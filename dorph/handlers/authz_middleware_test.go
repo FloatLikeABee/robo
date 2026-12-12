@@ -50,6 +50,7 @@ func authzEngine(h *Handlers) *gin.Engine {
 	r.GET("/api/knowledge/files", authzOK)
 	r.POST("/api/graph/search", authzOK)
 	r.GET("/api/graph/health", authzOK)
+	r.GET("/api/graph/explore", authzOK)
 	r.GET("/api/tran/users", authzOK)
 	r.GET("/api/tran/members", authzOK)
 	r.GET("/api/tran/employees", authzOK)
@@ -151,6 +152,7 @@ func TestAnonymousPrivateReadsReturn401(t *testing.T) {
 		"/api/forms/templates",
 		"/api/knowledge/files",
 		"/api/graph/health",
+		"/api/graph/explore",
 		"/api/tran/users",
 		"/api/tran/members",
 		"/api/tran/employees",

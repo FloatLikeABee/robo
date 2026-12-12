@@ -130,7 +130,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 className={
                   danger
                     ? 'px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm'
-                    : 'px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm'
+                    : 'px-3 py-1.5 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-sm'
                 }
               >
                 {confirmLabel}

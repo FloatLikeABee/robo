@@ -23,6 +23,7 @@ from .models import (
     SystemStatus,
     ModelInfo,
     RAGQueryRequest,
+    RAGChatRequest,
     DirectLLMRequest,
     DirectLLMResponse,
     GatheringRequest,
@@ -435,6 +436,9 @@ class RAGAPI:
         
         # Setup gathering routes
         self._setup_gathering_routes()
+
+        # Chat uploads call these. The classes stayed; the routes were removed.
+        self._setup_document_reader_routes()
         
         # Setup graphic document generator routes
         self._setup_graphic_document_routes()
@@ -935,6 +939,22 @@ Content:
                 return {"results": results}
             except Exception as e:
                 self.logger.error(f"Error querying collection: {e}")
+                raise HTTPException(status_code=500, detail=str(e))
+
+        @self.app.post(
+            "/rag/collections/{collection_name}/chat",
+            tags=["RAG"],
+            summary="Chat with a RAG Collection",
+            description="Ask a question answered by the LLM using only the knowledge in this collection. Returns a markdown answer.",
+            response_model=HelpResponse,
+        )
+        async def chat_rag_collection(collection_name: str, request: RAGChatRequest):
+            try:
+                return self.help_service.chat_collection(
+                    collection_name, request.question, request.n_results
+                )
+            except Exception as e:
+                self.logger.error(f"Error chatting with collection {collection_name}: {e}")
                 raise HTTPException(status_code=500, detail=str(e))
 
         @self.app.delete(
@@ -6074,6 +6094,85 @@ Question: {{input}}
                     status_code=500,
                     detail=f"Error: {str(e)}\n\nTraceback:\n{traceback.format_exc()}"
                 )
+
+    def _setup_document_reader_routes(self):
+        """PDF and image readers used by Dorph chat uploads."""
+        from .image_reader import ImageReader
+
+        pdf_reader = self.pdf_reader
+        image_reader = ImageReader()
+
+        @self.app.post("/pdf-reader/read", tags=["PDF Reader"], summary="Read and process a PDF")
+        async def read_pdf(
+            file: UploadFile = File(...),
+            system_prompt: str = Form(...),
+            llm_provider: Optional[str] = Form(None),
+            model_name: Optional[str] = Form(None),
+        ):
+            name = (file.filename or "").lower()
+            if file.content_type not in (None, "application/pdf", "application/octet-stream") and not name.endswith(".pdf"):
+                raise HTTPException(status_code=400, detail="Expected a PDF file")
+            if not name.endswith(".pdf") and file.content_type != "application/pdf":
+                raise HTTPException(status_code=400, detail="Expected a PDF file")
+            if not system_prompt.strip():
+                raise HTTPException(status_code=400, detail="System prompt is required")
+            pdf_data = await file.read()
+            if not pdf_data:
+                raise HTTPException(status_code=400, detail="Empty PDF file")
+            provider_type = None
+            if llm_provider:
+                provider_str = llm_provider.lower().strip()
+                provider_type = {
+                    "gemini": LLMProviderType.GEMINI,
+                    "qwen": LLMProviderType.QWEN,
+                    "mistral": LLMProviderType.MISTRAL,
+                    "groq": LLMProviderType.GROQ,
+                }.get(provider_str)
+            result = pdf_reader.read_and_process(
+                pdf_data=pdf_data,
+                system_prompt=system_prompt,
+                llm_provider=provider_type,
+                model_name=model_name,
+            )
+            if not result.get("success"):
+                raise HTTPException(status_code=500, detail=result.get("error", "Failed to read PDF"))
+            return result
+
+        @self.app.post(
+            "/image-reader/read-and-process",
+            tags=["Image Reader"],
+            summary="Read an image and process it",
+        )
+        async def read_image_and_process(
+            file: UploadFile = File(...),
+            system_prompt: str = Form(...),
+            provider: Optional[str] = Form(None),
+            model: Optional[str] = Form(None),
+            ocr_prompt: Optional[str] = Form(None),
+        ):
+            if not system_prompt.strip():
+                raise HTTPException(status_code=400, detail="System prompt is required")
+            data = await file.read()
+            if not data:
+                raise HTTPException(status_code=400, detail="Empty image file")
+            provider_type = None
+            if provider:
+                provider_type = {
+                    "gemini": LLMProviderType.GEMINI,
+                    "qwen": LLMProviderType.QWEN,
+                    "mistral": LLMProviderType.MISTRAL,
+                    "groq": LLMProviderType.GROQ,
+                }.get(provider.lower().strip())
+            result = image_reader.read_and_process(
+                image_data=data,
+                system_prompt=system_prompt,
+                llm_provider=provider_type,
+                model_name=model,
+                ocr_prompt=ocr_prompt,
+            )
+            if not result.get("success"):
+                raise HTTPException(status_code=500, detail=result.get("error", "Failed to read image"))
+            return result
 
     def _setup_static_handlers(self):
         """Setup handlers for common browser static file requests to prevent 404 errors"""

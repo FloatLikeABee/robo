@@ -1,11 +1,8 @@
 """
-ScholarForge orchestration — dual-model MCP-style academic composition pipeline.
+ScholarForge orchestration — academic composition pipeline.
 
-Organizer model: clarifies requirements, plans structure, summarizes sections.
-Writer model: produces section content paragraph-by-paragraph.
-Reviewer model: critiques each paragraph and returns structured feedback.
-Writer revises based on reviewer report until approved or max rounds.
-Image model: describes uploaded figures for placement.
+Every step calls the one model from Dorph settings (saved chat provider, else
+the DORPH_AI_ / SiliconFlow env model). Per-role provider env vars are ignored.
 """
 from __future__ import annotations
 
@@ -27,7 +24,6 @@ from .config import settings
 from .llm_factory import LLMFactory, LLMProvider
 from .llm_langchain_wrapper import LangChainLLMWrapper
 from .models import (
-    LLMProviderType,
     ScholarForgeClarificationForm,
     ScholarForgeFormField,
     ScholarForgeMaterialInput,
@@ -65,9 +61,6 @@ PREV_MAX_CHARS = 20_000
 RAG_QUERY_RESULTS = 5
 KEEPALIVE_INTERVAL_SEC = 8
 
-_PROVIDER_ORDER = ("gemini", "qwen", "groq", "mistral")
-
-
 @dataclass(frozen=True)
 class _RoleLLMConfig:
     api_key: str
@@ -77,79 +70,19 @@ class _RoleLLMConfig:
 
 
 def _role_llm_config(role: str) -> _RoleLLMConfig:
-    if role == ROLE_ORGANIZER:
-        return _RoleLLMConfig(
-            api_key=(settings.scholar_forge_organizer_api_key or "").strip(),
-            base_url=(settings.scholar_forge_organizer_base_url or "").strip().rstrip("/"),
-            model=(settings.scholar_forge_organizer_model or "").strip(),
-            provider=(settings.scholar_forge_organizer_provider or settings.default_llm_provider or "gemini").lower(),
-        )
-    if role == ROLE_WRITER:
-        return _RoleLLMConfig(
-            api_key=(settings.scholar_forge_writer_api_key or "").strip(),
-            base_url=(settings.scholar_forge_writer_base_url or "").strip().rstrip("/"),
-            model=(settings.scholar_forge_writer_model or "").strip(),
-            provider=(settings.scholar_forge_writer_provider or settings.default_llm_provider or "gemini").lower(),
-        )
-    if role == ROLE_REVIEWER:
-        reviewer_key = (settings.scholar_forge_reviewer_api_key or settings.scholar_forge_organizer_api_key or "").strip()
-        reviewer_url = (settings.scholar_forge_reviewer_base_url or settings.scholar_forge_organizer_base_url or "").strip().rstrip("/")
-        reviewer_model = (settings.scholar_forge_reviewer_model or settings.scholar_forge_organizer_model or "").strip()
-        reviewer_provider = (
-            settings.scholar_forge_reviewer_provider
-            or settings.scholar_forge_organizer_provider
-            or settings.default_llm_provider
-            or "gemini"
-        ).lower()
-        return _RoleLLMConfig(
-            api_key=reviewer_key,
-            base_url=reviewer_url,
-            model=reviewer_model,
-            provider=reviewer_provider,
-        )
-    if role == ROLE_IMAGE:
-        return _RoleLLMConfig(
-            api_key=(settings.scholar_forge_image_api_key or "").strip(),
-            base_url=(settings.scholar_forge_image_base_url or "").strip().rstrip("/"),
-            model=(settings.scholar_forge_image_model or "").strip(),
-            provider=(settings.scholar_forge_image_provider or "qwen").lower(),
-        )
-    if role == ROLE_POLISHER:
-        polisher_key = (settings.scholar_forge_polisher_api_key or settings.scholar_forge_organizer_api_key or "").strip()
-        polisher_url = (settings.scholar_forge_polisher_base_url or settings.scholar_forge_organizer_base_url or "").strip().rstrip("/")
-        polisher_model = (settings.scholar_forge_polisher_model or settings.scholar_forge_organizer_model or "").strip()
-        polisher_provider = (
-            settings.scholar_forge_polisher_provider
-            or settings.scholar_forge_organizer_provider
-            or settings.default_llm_provider
-            or "gemini"
-        ).lower()
-        return _RoleLLMConfig(
-            api_key=polisher_key,
-            base_url=polisher_url,
-            model=polisher_model,
-            provider=polisher_provider,
-        )
+    """Same model for every role. `role` only selects generation length later."""
+    del role
+    from .dorph_provider import resolve_dorph_llm
+
+    dorph = resolve_dorph_llm()
+    if not dorph or not (dorph.get("api_key") or "").strip() or not (dorph.get("model") or "").strip():
+        return _RoleLLMConfig(api_key="", base_url="", model="", provider="")
     return _RoleLLMConfig(
-        api_key="",
-        base_url="",
-        model=(settings.default_model or "").strip(),
-        provider=(settings.default_llm_provider or "gemini").lower(),
+        api_key=(dorph.get("api_key") or "").strip(),
+        base_url=(dorph.get("base_url") or "").strip().rstrip("/"),
+        model=(dorph.get("model") or "").strip(),
+        provider=(dorph.get("bk_provider") or "qwen").lower(),
     )
-
-
-def _role_env_prefix(role: str) -> str:
-    if role == ROLE_ORGANIZER:
-        return "SCHOLAR_FORGE_ORGANIZER"
-    if role == ROLE_WRITER:
-        return "SCHOLAR_FORGE_WRITER"
-    if role == ROLE_REVIEWER:
-        return "SCHOLAR_FORGE_REVIEWER"
-    if role == ROLE_IMAGE:
-        return "SCHOLAR_FORGE_IMAGE"
-    if role == ROLE_POLISHER:
-        return "SCHOLAR_FORGE_POLISHER"
-    return "SCHOLAR_FORGE"
 
 
 def _endpoint_label(base_url: str) -> str:
@@ -227,19 +160,6 @@ def _extract_json_block(text: str) -> Optional[dict]:
     return None
 
 
-def _api_key_for_provider(provider_str: str) -> str:
-    p = provider_str.lower()
-    if p == "gemini":
-        return (settings.gemini_api_key or "").strip()
-    if p == "qwen":
-        return (settings.qwen_api_key or "").strip()
-    if p == "mistral":
-        return (settings.mistral_api_key or "").strip()
-    if p == "groq":
-        return (getattr(settings, "groq_api_key", "") or "").strip()
-    return ""
-
-
 def _model_for_provider(provider_str: str, configured_model: str) -> str:
     """Pick a model valid for the resolved provider (fallback to provider default)."""
     m = (configured_model or "").strip()
@@ -258,36 +178,12 @@ def _model_for_provider(provider_str: str, configured_model: str) -> str:
     return m or settings.default_model
 
 
-def _providers_to_try(preferred: str) -> List[str]:
-    pref = (preferred or settings.default_llm_provider or "gemini").lower()
-    ordered = [pref] + [p for p in _PROVIDER_ORDER if p != pref]
-    return [p for p in ordered if _api_key_for_provider(p)]
-
-
 def _format_api_key_hint(role: str, preferred: str) -> str:
-    prefix = _role_env_prefix(role)
-    return (
-        f"No working LLM config for ScholarForge {role} (configured provider: {preferred}). "
-        f"Set {prefix}_API_KEY + {prefix}_BASE_URL + {prefix}_MODEL for a dedicated endpoint "
-        f"(e.g. SiliconFlow), or leave {prefix}_API_KEY empty and configure global provider keys "
-        f"with {prefix}_PROVIDER / {prefix}_MODEL."
-    )
-
-
-def _is_invalid_api_key_error(exc: Exception) -> bool:
-    msg = str(exc).lower()
-    return "api_key_invalid" in msg or "api key not found" in msg or "invalid api key" in msg
-
-
-def _create_llm_for_provider(
-    role: str, provider_str: str, configured_model: str, api_key_override: str = ""
-) -> Tuple[Any, str, str]:
-    api_key = (api_key_override or _api_key_for_provider(provider_str)).strip()
-    if not api_key:
-        raise ValueError(f"No API key for provider '{provider_str}'")
-    model = _model_for_provider(provider_str, configured_model)
-    caller = _create_named_provider_caller(provider_str, api_key, model, role)
-    return LangChainLLMWrapper(llm_caller=caller), model, provider_str
+    del role, preferred
+    cfg = _role_llm_config("")
+    if cfg.model:
+        return f"Settings model {cfg.model} is not available"
+    return "No AI model is configured in settings"
 
 
 def _create_llm_from_role_config(role: str) -> Tuple[Any, str, str]:
@@ -296,8 +192,7 @@ def _create_llm_from_role_config(role: str) -> Tuple[Any, str, str]:
     params = _generation_params_for_role(role)
 
     if cfg.base_url and not cfg.api_key:
-        prefix = _role_env_prefix(role)
-        raise ValueError(f"{prefix}_BASE_URL is set but {prefix}_API_KEY is missing")
+        raise ValueError(_format_api_key_hint(role, cfg.provider))
 
     if cfg.api_key and cfg.base_url:
         caller = _create_openai_compatible_caller(cfg.api_key, cfg.base_url, model, role)
@@ -312,43 +207,15 @@ def _create_llm_from_role_config(role: str) -> Tuple[Any, str, str]:
     raise ValueError(_format_api_key_hint(role, cfg.provider))
 
 
-def _has_dedicated_role_credentials(role: str) -> bool:
-    cfg = _role_llm_config(role)
-    return bool(cfg.api_key or cfg.base_url)
-
-
 def _resolve_role_llm(role: str) -> Tuple[Any, str, str]:
-    """Create an LLM for a ScholarForge role using dedicated or shared credentials."""
+    """Create the settings model. No per-role provider and no fallback."""
     cfg = _role_llm_config(role)
-    if _has_dedicated_role_credentials(role):
-        return _create_llm_from_role_config(role)
-
-    configured_model = cfg.model
-    candidates = _providers_to_try(cfg.provider)
-    if not candidates:
+    if not cfg.api_key or not cfg.model:
         raise ValueError(_format_api_key_hint(role, cfg.provider))
-
-    last_error: Optional[Exception] = None
-    for provider_str in candidates:
-        try:
-            llm, model, prov = _create_llm_for_provider(role, provider_str, configured_model)
-            if provider_str != cfg.provider:
-                logger.warning(
-                    "ScholarForge %s: using %s (%s) — preferred %s unavailable",
-                    role,
-                    prov,
-                    model,
-                    cfg.provider,
-                )
-            return llm, model, prov
-        except Exception as e:
-            last_error = e
-            logger.warning("ScholarForge %s: failed to init %s: %s", role, provider_str, e)
-
-    hint = _format_api_key_hint(role, cfg.provider)
-    if last_error:
-        raise ValueError(f"{hint} Last error: {last_error}") from last_error
-    raise ValueError(hint)
+    try:
+        return _create_llm_from_role_config(role)
+    except Exception as e:
+        raise ValueError(f"{_format_api_key_hint(role, cfg.provider)} Last error: {e}") from e
 
 
 class _LLMJob:
@@ -365,67 +232,16 @@ class _LLMJob:
 
     def _run(self) -> None:
         cfg = _role_llm_config(self.role)
-
-        if _has_dedicated_role_credentials(self.role):
-            try:
-                llm, model, prov = _create_llm_from_role_config(self.role)
-                self.result = _invoke_llm(llm, self.prompt)
-                self.model = model
-                self.provider = prov
-                return
-            except Exception as e:
-                if not _is_invalid_api_key_error(e):
-                    self.error = e
-                    return
-                last_error = e
-                LLMFactory.clear_cache()
-                self.error = ValueError(
-                    _format_api_key_hint(self.role, cfg.provider)
-                    + f" Last error: {last_error}"
-                )
-                return
-
-        candidates = _providers_to_try(cfg.provider)
-        if not candidates:
+        if not cfg.api_key or not cfg.model:
             self.error = ValueError(_format_api_key_hint(self.role, cfg.provider))
             return
-
-        last_error: Optional[Exception] = None
-
-        for provider_str in candidates:
-            try:
-                llm, model, prov = _create_llm_for_provider(
-                    self.role, provider_str, cfg.model
-                )
-                self.result = _invoke_llm(llm, self.prompt)
-                self.model = model
-                self.provider = prov
-                if provider_str != cfg.provider:
-                    logger.warning(
-                        "ScholarForge %s: fell back to %s (%s) after %s failed",
-                        self.role,
-                        prov,
-                        model,
-                        cfg.provider,
-                    )
-                return
-            except Exception as e:
-                last_error = e
-                if _is_invalid_api_key_error(e):
-                    logger.warning(
-                        "ScholarForge %s: invalid API key for %s, trying next provider",
-                        self.role,
-                        provider_str,
-                    )
-                    LLMFactory.clear_cache()
-                    continue
-                self.error = e
-                return
-
-        self.error = ValueError(
-            _format_api_key_hint(self.role, cfg.provider)
-            + (f" Last error: {last_error}" if last_error else "")
-        )
+        try:
+            llm, model, prov = _create_llm_from_role_config(self.role)
+            self.result = _invoke_llm(llm, self.prompt)
+            self.model = model
+            self.provider = prov
+        except Exception as e:
+            self.error = ValueError(f"{_format_api_key_hint(self.role, cfg.provider)} Last error: {e}")
 
     def start(self) -> None:
         self._thread.start()
@@ -454,12 +270,6 @@ def _yield_llm_keepalives(job: _LLMJob, label: str = "Working") -> Iterator[str]
             ) + "\n"
     if job.error:
         msg = str(job.error)
-        if _is_invalid_api_key_error(job.error):
-            prefix = _role_env_prefix(job.role)
-            msg += (
-                f" — Check {prefix}_API_KEY / {prefix}_BASE_URL / {prefix}_MODEL, "
-                f"or set {prefix}_PROVIDER to a provider with a valid global API key."
-            )
         yield json.dumps({"type": "error", "message": msg}, ensure_ascii=False) + "\n"
         return
     if job.result is None:
@@ -635,7 +445,7 @@ def _openai_vision_chat(
 def describe_image_for_academic(image_bytes: bytes, filename: str, subject: str) -> str:
     """Use configured vision model to describe an academic figure."""
     cfg = _role_llm_config(ROLE_IMAGE)
-    model = cfg.model or settings.scholar_forge_image_model
+    model = cfg.model
 
     prompt = (
         f"You are an academic figure analyst for the subject: {subject}.\n"
@@ -823,8 +633,8 @@ def stream_clarification(project: ScholarForgeProfile, rag_system: Any) -> Itera
         if job.error:
             return
         raw = job.result or ""
-        model = job.model or settings.scholar_forge_organizer_model
-        provider = job.provider or settings.scholar_forge_organizer_provider
+        model = job.model or _role_llm_config(ROLE_ORGANIZER).model
+        provider = job.provider or _role_llm_config(ROLE_ORGANIZER).provider
 
         data = _extract_json_block(raw) or {"sufficient": True, "fields": []}
 
@@ -916,8 +726,8 @@ def stream_generate_structure(project: ScholarForgeProfile, rag_system: Any) -> 
         if job.error:
             return
         raw = job.result or ""
-        model = job.model or settings.scholar_forge_organizer_model
-        provider = job.provider or settings.scholar_forge_organizer_provider
+        model = job.model or _role_llm_config(ROLE_ORGANIZER).model
+        provider = job.provider or _role_llm_config(ROLE_ORGANIZER).provider
         data = _extract_json_block(raw) or {}
         sections = []
         for i, s in enumerate(data.get("sections") or []):
@@ -978,8 +788,8 @@ def stream_confirm_and_plan(project: ScholarForgeProfile, rag_system: Any, notes
         if job.error:
             return
         plan = job.result or ""
-        model = job.model or settings.scholar_forge_organizer_model
-        provider = job.provider or settings.scholar_forge_organizer_provider
+        model = job.model or _role_llm_config(ROLE_ORGANIZER).model
+        provider = job.provider or _role_llm_config(ROLE_ORGANIZER).provider
         project.final_plan = plan
         project.status = ScholarForgeStatus.PLANNING
 
@@ -1085,7 +895,15 @@ def _write_paragraph_prompt(
         + (f"## Gathered References\n{reference_context[:6000]}\n\n" if reference_context else "")
         + images_catalog
         + f"\n\nWrite ONLY paragraph {para_idx + 1} of approximately {para_total} for this section. "
-        f"Write 1 cohesive scholarly paragraph (120–180 words). Do not repeat prior paragraphs. "
+        + (
+            "Write 1 cohesive scholarly paragraph (120–180 words). "
+            if _is_thesis_type(project)
+            else (
+                "Write it as a magazine paragraph (70–140 words), not a thesis block. "
+                "Vary the sentence length. Mark the one sentence that carries the point with **double asterisks**. "
+            )
+        )
+        + f"Do not repeat prior paragraphs. "
         f"Use {project.document_meta.citation_style or 'APA'} citations where appropriate. "
         "Return ONLY the paragraph text — no headings, labels, or commentary."
     )
@@ -1466,10 +1284,6 @@ def stream_generate_document(project: ScholarForgeProfile, rag_system: Any) -> I
     # ── Enhanced: post-generation polishing pass ──
     if settings.scholar_forge_polish_enabled:
         try:
-            polisher_cfg = _role_llm_config(ROLE_POLISHER)
-            polisher_model = polisher_cfg.model or settings.scholar_forge_polisher_model
-            polisher_provider = polisher_cfg.provider or settings.scholar_forge_polisher_provider
-
             polish_prompt = build_polisher_prompt(
                 project=project,
                 full_body=body,
@@ -1533,8 +1347,8 @@ def stream_generate_document(project: ScholarForgeProfile, rag_system: Any) -> I
             "pdf_filename": pdf_name,
             "writer_model": writer_model,
             "writer_provider": writer_provider,
-            "reviewer_model": settings.scholar_forge_reviewer_model or settings.scholar_forge_organizer_model,
-            "organizer_model": settings.scholar_forge_organizer_model,
+            "reviewer_model": writer_model,
+            "organizer_model": writer_model,
             "pipeline": "write-review-revise",
         },
         ensure_ascii=False,

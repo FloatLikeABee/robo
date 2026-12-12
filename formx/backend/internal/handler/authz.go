@@ -30,11 +30,15 @@ func requireWorkspaceAccess() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
 			return
 		}
-		role, panelPerms, ok := resolveRoleAndPermissionsFromUsersPanel(c, token)
+		role, panelPerms, userID, ok := resolveRoleAndPermissionsFromUsersPanel(c, token)
 		if !ok {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
 			return
 		}
+		if userID != "" {
+			c.Set("auth_user_id", userID)
+		}
+		c.Set("auth_role", role)
 		// Dorph-hosted auth: an authenticated admin, or any user Dorph granted
 		// permissions, may use Event Logs. Employee still needs a form permission
 		// when Dorph returned a role and an empty permission list.
@@ -70,7 +74,7 @@ func stripClientIdentityHeaders(r *http.Request) {
 // resolveRoleAndPermissionsFromUsersPanel asks the configured Dorph origin
 // whether the bearer is a user. The third result is false when that call does
 // not succeed. A client-supplied base URL is not an origin.
-func resolveRoleAndPermissionsFromUsersPanel(c *gin.Context, token string) (string, []string, bool) {
+func resolveRoleAndPermissionsFromUsersPanel(c *gin.Context, token string) (string, []string, string, bool) {
 	baseURL := ""
 	if hRaw, ok := c.Get("handler_instance"); ok {
 		if h, ok := hRaw.(*Handler); ok && h != nil && h.Cfg != nil {
@@ -78,54 +82,69 @@ func resolveRoleAndPermissionsFromUsersPanel(c *gin.Context, token string) (stri
 		}
 	}
 	if baseURL == "" {
-		return "", nil, false
+		return "", nil, "", false
 	}
 
 	reqUser, err := http.NewRequest(http.MethodGet, baseURL+"/api/auth/user", nil)
 	if err != nil {
-		return "", nil, false
+		return "", nil, "", false
 	}
 	reqUser.Header.Set("Authorization", "Bearer "+token)
 	userResp, err := http.DefaultClient.Do(reqUser)
 	if err != nil {
-		return "", nil, false
+		return "", nil, "", false
 	}
 	defer userResp.Body.Close()
 	if userResp.StatusCode != http.StatusOK {
-		return "", nil, false
+		return "", nil, "", false
 	}
 	userBody, _ := io.ReadAll(userResp.Body)
 	var userPayload struct {
 		User struct {
+			ID    string   `json:"id"`
+			Sub   string   `json:"sub"`
 			Roles []string `json:"roles"`
 		} `json:"user"`
 	}
 	if json.Unmarshal(userBody, &userPayload) != nil {
-		return "", nil, false
+		return "", nil, "", false
 	}
 	role := resolveRole("", strings.Join(userPayload.User.Roles, ","))
+	userID := strings.TrimSpace(userPayload.User.ID)
+	if userID == "" {
+		userID = strings.TrimSpace(userPayload.User.Sub)
+	}
 
 	reqPerms, err := http.NewRequest(http.MethodGet, baseURL+"/api/auth/permissions", nil)
 	if err != nil {
-		return role, nil, true
+		return role, nil, userID, true
 	}
 	reqPerms.Header.Set("Authorization", "Bearer "+token)
 	permsResp, err := http.DefaultClient.Do(reqPerms)
 	if err != nil {
-		return role, nil, true
+		return role, nil, userID, true
 	}
 	defer permsResp.Body.Close()
 	if permsResp.StatusCode != http.StatusOK {
-		return role, nil, true
+		return role, nil, userID, true
 	}
 	permsBody, _ := io.ReadAll(permsResp.Body)
 	var permsPayload struct {
 		Permissions []string `json:"permissions"`
 	}
 	if json.Unmarshal(permsBody, &permsPayload) != nil {
-		return role, nil, true
+		return role, nil, userID, true
 	}
-	return role, permsPayload.Permissions, true
+	return role, permsPayload.Permissions, userID, true
+}
+
+func authUserID(c *gin.Context) string {
+	v, ok := c.Get("auth_user_id")
+	if !ok {
+		return ""
+	}
+	s, _ := v.(string)
+	return strings.TrimSpace(s)
 }
 
 func resolveRole(roleHeader, rolesHeader string) string {

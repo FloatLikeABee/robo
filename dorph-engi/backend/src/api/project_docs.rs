@@ -121,8 +121,8 @@ pub(crate) fn build_project_html(title: &str, markdown: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>{title}</title>
 <style>
-:root {{ color-scheme:dark; --ink:#e8eef7; --muted:#94a3b8; --line:#1e293b; --bg:#070b14; --card:#111827; --accent:#38bdf8; --accent-2:#a78bfa; --accent-3:#34d399; --accent-4:#fbbf24; --accent-purple:#a78bfa; }}
-*{{box-sizing:border-box}} body{{margin:0;font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;color:var(--ink);background:radial-gradient(900px 480px at 8% -12%, rgba(167,139,250,.55) 0%, transparent 58%), radial-gradient(720px 420px at 100% 0%, rgba(56,189,248,.35) 0%, transparent 52%), var(--bg);line-height:1.55}}
+:root {{ color-scheme:dark; --ink:#E5EDF5; --muted:#91A0B1; --line:#34404D; --bg:#11151B; --card:#191F28; --accent:#65D6C4; --accent-2:#83B9FF; --accent-3:#55C99A; --accent-4:#8EE0D2; --accent-purple:#83B9FF; }}
+*{{box-sizing:border-box}} body{{margin:0;font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}}
 .wrap{{max-width:760px;margin:0 auto;padding:2rem 1.25rem 3rem}}
 .meta{{font:12px/1.4 system-ui,sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem}}
 h1.page-title{{font-size:clamp(1.6rem,3vw,2.2rem);margin:0 0 1rem;line-height:1.2;color:#f8fafc}}

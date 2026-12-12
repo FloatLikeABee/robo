@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	storyAIMaxImages     = 4
-	storyAIDefaultImages = 1
+	storyAIMaxImages      = 4
+	storyAIDefaultImages  = 1
 	storyAIMaxPromptRunes = 2000
 )
 
@@ -39,10 +39,6 @@ type storyAIImageOut struct {
 // Builds a draft title, content, and optional generated images from a user prompt.
 // Does not create the StoryPost — the client may edit then save via CreateStoryPost + attachments.
 func (h *Handlers) GenerateStoryPostAI(c *gin.Context) {
-	if h.aiService == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI service not configured"})
-		return
-	}
 	var in storyAIGenerateRequest
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
@@ -55,6 +51,10 @@ func (h *Handlers) GenerateStoryPostAI(c *gin.Context) {
 	}
 	if utf8.RuneCountInString(prompt) > storyAIMaxPromptRunes {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("prompt must be at most %d characters", storyAIMaxPromptRunes)})
+		return
+	}
+	if h.aiService == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI service not configured"})
 		return
 	}
 	imageCount := storyAIDefaultImages

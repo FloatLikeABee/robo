@@ -1,0 +1,14 @@
+.hybrid-drawer-head--compact {
+  align-items: center;
+  padding: 6px 12px;
+}
+
+.hybrid-drawer-head--compact .hybrid-drawer-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hybrid-drawer-head--compact .hybrid-drawer-close {
+  font-size: 16px;
+  padding: 2px;
+}

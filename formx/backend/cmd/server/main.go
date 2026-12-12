@@ -41,6 +41,7 @@ func main() {
 
 	responseRepo := mongo.NewResponseRepo(store)
 	eventRepo := mongo.NewEventInfoRepo(store)
+	notebookRepo := mongo.NewNotebookRepo(store)
 	aiDocRepo := mongo.NewAIDocumentRepo(store)
 	surveyTplRepo := mongo.NewSurveyBotTemplateRepo(store)
 	surveyResRepo := mongo.NewSurveyBotResultRepo(store)
@@ -49,7 +50,7 @@ func main() {
 	pageRepo := mysql.NewPageRepo(db)
 	questionRepo := mysql.NewQuestionRepo(db)
 	ruleRepo := mysql.NewRuleRepo(db)
-	h := handler.New(cfg, formRepo, pageRepo, questionRepo, ruleRepo, responseRepo, eventRepo, aiDocRepo, surveyTplRepo, surveyResRepo)
+	h := handler.New(cfg, formRepo, pageRepo, questionRepo, ruleRepo, responseRepo, eventRepo, notebookRepo, aiDocRepo, surveyTplRepo, surveyResRepo)
 
 	r := gin.Default()
 	r.MaxMultipartMemory = models.MaxQuestionPromptVideoBytes + (1 << 20) // accommodate largest prompt video + overhead

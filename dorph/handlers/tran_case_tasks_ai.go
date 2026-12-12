@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"idongivaflyinfa/ai"
 	"idongivaflyinfa/importcol"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +20,6 @@ import (
 
 const (
 	caseTaskAIMaxFileBytes = 5 * 1024 * 1024
-	caseTaskAIMaxRunes     = 48000
 )
 
 type caseTaskAILocation struct {
@@ -62,15 +60,27 @@ func (h *Handlers) CreateCaseTaskAIDraft(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "provide a prompt, a file, or both"})
 		return
 	}
-	combined = truncateRunes(combined, caseTaskAIMaxRunes)
-
-	if h.aiService == nil {
+	if utf8.RuneCountInString(combined) > sourceCeilingRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errSourceTooLarge.Error()})
+		return
+	}
+	if !h.aiReady() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI service not configured"})
 		return
 	}
 
-	raw, err := h.aiService.ChatCompletionLong(c.Request.Context(), []ai.DashScopeMessage{
-		{Role: "user", Content: caseTaskAIDraftPrompt(combined)},
+	packed, err := h.packSource(c.Request.Context(), combined, stickDigestInstruction)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errSourceTooLarge) {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	raw, err := h.completeJSON(c.Request.Context(), caseTaskAIDraftPrompt(packed), func(raw string) bool {
+		_, parseErr := parseCaseTaskAIDraftOutput(raw)
+		return parseErr == nil
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

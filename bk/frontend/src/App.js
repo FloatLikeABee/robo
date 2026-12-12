@@ -2,12 +2,8 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider, CssBaseline, Box } from '@mui/material';
 import theme from './theme';
-import Header from './components/Header';
 import AppFooter from './components/AppFooter';
-import AssistantManager from './pages/AssistantManager';
-import SystemStatus from './pages/SystemStatus';
-import PublishHub from './pages/PublishHub';
-import RAGToolsHub from './pages/RAGToolsHub';
+import AssistantsWorkspace from './pages/AssistantsWorkspace';
 
 function App() {
   return (
@@ -24,7 +20,6 @@ function App() {
             zIndex: 1,
           }}
         >
-          <Header />
           <Box
             component="main"
             sx={{
@@ -52,12 +47,12 @@ function App() {
             >
               <Routes>
                 <Route path="/" element={<Navigate to="/assistants" replace />} />
-                <Route path="/assistants" element={<AssistantManager />} />
-                <Route path="/rag" element={<RAGToolsHub />} />
-                <Route path="/rag-tools" element={<Navigate to="/rag" replace />} />
+                <Route path="/assistants" element={<AssistantsWorkspace />} />
+                <Route path="/rag" element={<Navigate to="/assistants" replace />} />
+                <Route path="/rag-tools" element={<Navigate to="/assistants" replace />} />
                 <Route path="/video-stories" element={<Navigate to="/assistants" replace />} />
-                <Route path="/documents" element={<PublishHub />} />
-                <Route path="/status" element={<SystemStatus />} />
+                <Route path="/documents" element={<Navigate to="/assistants" replace />} />
+                <Route path="/status" element={<Navigate to="/assistants" replace />} />
                 <Route path="/tools" element={<Navigate to="/assistants" replace />} />
                 <Route path="/dialogue" element={<Navigate to="/assistants" replace />} />
                 <Route path="/agents" element={<Navigate to="/assistants" replace />} />

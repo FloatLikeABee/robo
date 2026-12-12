@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
+import AppearanceGallery from '../../components/chat/AppearanceGallery';
 
 export default function UserSettings() {
   const [loading, setLoading] = useState(true);
@@ -70,7 +71,7 @@ export default function UserSettings() {
     <Box
       sx={{
         width: '100%',
-        maxWidth: 640,
+        maxWidth: 960,
         flex: 1,
         minHeight: 0,
         display: 'flex',
@@ -83,7 +84,7 @@ export default function UserSettings() {
           User settings
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Update your Dorph profile.
+          Update your Dorph profile and appearance.
         </Typography>
       </Box>
 
@@ -175,6 +176,7 @@ export default function UserSettings() {
           </Button>
         </Box>
       </Paper>
+      <AppearanceGallery />
     </Box>
   );
 }

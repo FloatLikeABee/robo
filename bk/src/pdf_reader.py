@@ -94,6 +94,14 @@ class PDFReader:
             Dictionary with AI-processed result
         """
         try:
+            from .dorph_provider import complete_with_configured_model
+
+            configured = complete_with_configured_model(f"{system_prompt}\n\nPDF Content:\n{text}")
+            if configured is not None:
+                if configured.get("success"):
+                    configured["system_prompt"] = system_prompt
+                return configured
+
             # Determine provider and model
             provider_str = llm_provider.value if llm_provider else settings.default_llm_provider.lower()
             

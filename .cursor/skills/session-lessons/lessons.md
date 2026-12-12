@@ -2,6 +2,18 @@
 
 Durable rules from past chats. Newest first. Each lesson is 1–4 lines. Update via `learning-from-sessions`.
 
+## 2026-11-10 — Session rail settings stack vertically
+
+- Trigger: Appearance / AI settings buttons, session-bar cluster, sidebar-settings-cluster
+- Rule: Those two controls sit in a vertical stack under a divider, aligned with the session tiles. The session list may scroll; do not show a scrollbar.
+- Source: [Session rail stack](caaeae2d-13f2-43c6-8df8-5b4d62969e18)
+
+## 2026-11-09 — Dorph AI has operator themes
+
+- Trigger: theme switch, appearance gallery, Graphite Aurora, light/dark, Arctic Silver
+- Rule: Dorph AI chrome has eight appearance themes. Graphite Aurora (`twilight`) is the default. Arctic Silver is the light scheme. Generated HTML, grill write, public forms, and pixel-art stay Graphite Aurora / colour-free. Do not restore dark-only.
+- Source: [Dorph AI multi-theme](caaeae2d-13f2-43c6-8df8-5b4d62969e18)
+
 ## 2026-11-01 — Upload & summarize is a button
 
 - Trigger: Content Maker Compose content “Upload & summarize”, file pickers next to field captions
@@ -101,7 +113,7 @@ Durable rules from past chats. Newest first. Each lesson is 1–4 lines. Update 
 ## 2026-08-30 — Dark only, no theme switch
 
 - Trigger: light/dark toggle, theme switch, Dorph AI / DorphNotes / DorphUtils chrome
-- Rule: Product UIs stay dark. Do not add a light/dark switch. Ignore stored light preferences and force dark.
+- Rule: Superseded 2026-11-09 for Dorph AI / DorphNotes chrome (operator appearance themes). Still ignore a generic light/dark toggle that is not the appearance gallery. Generated documents stay dark Graphite Aurora.
 - Source: [dark-only](current)
 
 ## 2026-08-30 — Data Access 5178 empty 500s

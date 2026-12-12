@@ -45,8 +45,12 @@ func (h *Handlers) chatHandlerStream(c *gin.Context, userID, sessionID string, u
 		return nil
 	}
 
+	onStatus := func(line string) {
+		writeSSE(c.Writer, "status", line)
+		flushWriter(c)
+	}
 	chatResponse, reasoning, toolLog, genErr := h.chatWithManagementTools(
-		c, userID, sessionID, llmMessage, agentInstructions, skillIDs, memoryBlock, emit,
+		c, userID, sessionID, llmMessage, agentInstructions, skillIDs, memoryBlock, emit, onStatus,
 	)
 	if genErr != nil {
 		writeSSE(c.Writer, "error", genErr.Error())

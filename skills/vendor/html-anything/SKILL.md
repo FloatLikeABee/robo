@@ -29,8 +29,8 @@ Keep the format the caller asked for.
 ## Ge overlay (wins)
 
 - Font: Arial, Helvetica Neue, Helvetica, sans-serif.
-- Futuristic dark mode only. Background `#221c34`. Text `#f4f0fa`.
-- Varied colours: `#8b5cf6`, `#a78bfa`, `#f97316`.
+- Futuristic dark mode only. Background `#11151B`. Text `#E5EDF5`.
+- Varied colours: `#65D6C4`, `#83B9FF`, `#55C99A`.
 - Clear content. No light page.
 
 Agents: see `docs/agents/16-dorph-for-agents.md`. The compact text Dorph injects is `condensed.md`.

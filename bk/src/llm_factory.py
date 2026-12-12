@@ -76,7 +76,7 @@ class LLMFactory:
             raise ValueError(f"Unknown LLM provider: {provider}")
         
         # Create a unique key for caching instances
-        instance_key = f"{provider.value}:{model}"
+        instance_key = f"{provider.value}:{model}:{kwargs.get('base_url') or ''}"
         
         # Return cached instance if exists
         if instance_key in cls._instances:

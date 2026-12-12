@@ -7,22 +7,30 @@ import ChatNotesTodosDrawer from './components/chat/ChatNotesTodosDrawer';
 import AiToolsWorkspaceDrawer from './components/chat/AiToolsWorkspaceDrawer';
 import AgentNotesModal from './components/chat/AgentNotesModal';
 import ChatProviderSettings from './components/chat/ChatProviderSettings';
+import AppearanceDialog from './components/chat/AppearanceDialog';
 import SkillsModal from './components/SkillsModal';
 import { tranApi } from './api/tranClient';
-import { CHAT_THEME_KEY, resolveChatTheme } from './lib/chatTheme';
+import { applyTheme, resolveChatTheme } from './lib/chatTheme';
+import { getTheme } from './lib/themes/registry';
 import { assistantHasBody } from './lib/assistantHasBody';
 import { sessionColorsFor } from './lib/sessionSwatch';
 import { postChatStream } from './lib/chatStreamClient';
+import {
+  cancelHeld,
+  draftReady,
+  dropEmptyAssistant,
+  holdDraft,
+  isRequestCancelled,
+  joinInterrupt,
+} from './lib/chatWait';
 import { runAiProgress } from './lib/aiProgress';
+import ActivityOrb from './components/chat/ActivityOrb';
 import { contextFingerprint, inferSubAgents } from './lib/agentContext';
 import AgentWorkspace, {
-  initialWorkspaceOpen,
   readLastSessionId,
-  readStoredWorkspaceChoice,
   readWorkspaceTab,
   resolveRestoredSessionId,
   writeLastSessionId,
-  writeWorkspaceOpen,
 } from './components/chat/AgentWorkspace';
 import AssistantReply from './components/chat/AssistantReply';
 import {
@@ -40,6 +48,8 @@ import {
 } from './lib/appliedAssistantChannel';
 import { clearDorphSession } from './auth/dorphSession';
 import DorphNotesModal from './components/chat/DorphNotesModal';
+import PewdysseusModal from './components/chat/PewdysseusModal';
+import NotableModal from './components/chat/NotableModal';
 import { HEADER_APP_ICONS } from './lib/headerAppLinks';
 import { onSheetKeyDown } from './lib/phoneSheet';
 import { bindKeyboardInset } from './lib/keyboardInset';
@@ -103,19 +113,11 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
   const [currentSessionId, setCurrentSessionId] = useState(
     () => (singleSession ? 'default' : readLastSessionId() || 'default')
   );
-  const theme = resolveChatTheme();
+  const theme = resolveChatTheme(); // restored on boot; gallery calls applyTheme
   const [sidebarNavOpen, setSidebarNavOpen] = useState(false);
   const sessionsSheetRef = useRef(null);
   const sessionsCloseRef = useRef(null);
   const sessionsToggleRef = useRef(null);
-  const [workspaceOpen, setWorkspaceOpen] = useState(() => (
-    isAgentShell
-      ? initialWorkspaceOpen({
-          stored: readStoredWorkspaceChoice(),
-          phone: typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches,
-        })
-      : true
-  ));
   const [workspaceTab, setWorkspaceTab] = useState('knowledge');
   const [includeNotes, setIncludeNotes] = useState(true);
   const [includeKnowledge, setIncludeKnowledge] = useState(true);
@@ -124,8 +126,11 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
   const [notesDrawerOpen, setNotesDrawerOpen] = useState(false);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [dorphNotesOpen, setDorphNotesOpen] = useState(false);
+  const [pewdysseusOpen, setPewdysseusOpen] = useState(false);
+  const [notableOpen, setNotableOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [agentNotesOpen, setAgentNotesOpen] = useState(() => searchParams.get('agent-notes') === '1');
   const agentNotesRestoreRef = useRef(null);
@@ -153,6 +158,13 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
   const draftBeforeNavRef = useRef('');
   const wasLoadingRef = useRef(false);
   const abortControllerRef = useRef(null);
+  const busyRef = useRef(false);
+  const flightRef = useRef(0);
+  const heldRef = useRef(null);
+  const pendingSendRef = useRef(null);
+  const finishKindRef = useRef('natural');
+  const inflightPromptRef = useRef('');
+  const [held, setHeld] = useState(null);
   const lastContextFpRef = useRef('');
   const didRestoreSessionRef = useRef(!isAgentShell);
 
@@ -167,13 +179,7 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-chat-theme', theme);
-    try {
-      localStorage.setItem(CHAT_THEME_KEY, theme);
-    } catch {}
-    try {
-      window.dispatchEvent(new CustomEvent('dorph-chat-theme', { detail: theme }));
-    } catch {}
+    applyTheme(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -406,14 +412,6 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
     [dorphNotesOpen, t]
   );
 
-  const toggleWorkspace = useCallback(() => {
-    setWorkspaceOpen((v) => {
-      const next = !v;
-      writeWorkspaceOpen(next);
-      return next;
-    });
-  }, []);
-
   useEffect(() => {
     if (!sessionId) return;
     loadSessionMessages(sessionId);
@@ -441,13 +439,19 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
     const effectiveFile = enableFileUpload ? file : null;
     const analyzeFile = options?.analyzeFile === true;
     if (!trimmed && !effectiveFile) return;
-    if (loading) return;
+    if (busyRef.current && !options?.force) return;
 
+    const flight = ++flightRef.current;
+    busyRef.current = true;
+    finishKindRef.current = 'natural';
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
     const signal = abortControllerRef.current.signal;
 
     const userMessage = trimmed || (effectiveFile ? `Uploaded ${effectiveFile.name}` : '');
+    inflightPromptRef.current = effectiveFile
+      ? `📎 ${effectiveFile.name}${trimmed ? ': ' + trimmed : ''}`
+      : userMessage;
     setInput('');
     setAttachedFile(null);
     setMessages((prev) => [
@@ -483,6 +487,7 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
         }
       : {};
 
+    const liveStatus = { current: false };
     const stopProgress = runAiProgress(
       {
         userText: trimmed || userMessage,
@@ -491,7 +496,9 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
         hasHybridContext: hybridAttachment.attached && (!isAgentShell || includeKnowledge),
         subAgents,
       },
-      setLoadingStatus,
+      (line) => {
+        if (!liveStatus.current) setLoadingStatus(line);
+      },
       signal,
     );
 
@@ -554,6 +561,12 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
 
         const data = await postChatStream(payload, {
           signal,
+          onStatus: (line) => {
+            if (!line) return;
+            liveStatus.current = true;
+            stopProgress();
+            setLoadingStatus(line);
+          },
           onReasoning: (delta) => {
             patchStreamMsg((m) => ({ ...m, reasoning: (m.reasoning || '') + delta }));
           },
@@ -609,9 +622,8 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
         }
       }
     } catch (error) {
-      const cancelled =
-        error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || axios.isCancel?.(error);
-      if (cancelled) {
+      if (isRequestCancelled(error, finishKindRef.current) || axios.isCancel?.(error)) {
+        setMessages((prev) => dropEmptyAssistant(prev));
         return;
       }
       console.error('Error:', error);
@@ -633,12 +645,33 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
       ]);
     } finally {
       stopProgress();
+      if (flightRef.current !== flight) return;
       setLoadingStatus('');
+      const pending = pendingSendRef.current;
+      pendingSendRef.current = null;
+      const kind = finishKindRef.current;
+      const queued = heldRef.current;
+      busyRef.current = false;
       setLoading(false);
+      if (pending) {
+        await sendMessage(pending.text, pending.file, { force: true });
+        return;
+      }
+      if (kind === 'natural' && queued) {
+        heldRef.current = null;
+        setHeld(null);
+        await sendMessage(queued.text, queued.file, { force: true });
+      }
     }
   };
 
   const handleInputKeyDown = (e) => {
+    if (e.key === 'Escape' && (loading || busyRef.current)) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleCancelRequest();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       e.currentTarget.form?.requestSubmit();
@@ -756,8 +789,42 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
   };
 
   const handleCancelRequest = () => {
+    if (!busyRef.current && !loading) return;
+    finishKindRef.current = 'cancel';
+    pendingSendRef.current = null;
+    const restored = cancelHeld(heldRef.current, input, attachedFile);
+    heldRef.current = null;
+    setHeld(null);
+    setInput(restored.text || '');
+    if (enableFileUpload) setAttachedFile(restored.file);
+    setMessages((prev) => dropEmptyAssistant(prev));
+    flightRef.current += 1;
+    busyRef.current = false;
     abortControllerRef.current?.abort();
     setLoading(false);
+  };
+
+  const handleQueue = () => {
+    const next = holdDraft(input, attachedFile);
+    if (!next) return;
+    heldRef.current = next;
+    setHeld(next);
+    setInput('');
+    setAttachedFile(null);
+  };
+
+  const handleInterrupt = () => {
+    if (!draftReady(input, attachedFile)) return;
+    const text = joinInterrupt(inflightPromptRef.current, input);
+    const file = attachedFile;
+    finishKindRef.current = 'interrupt';
+    heldRef.current = null;
+    setHeld(null);
+    pendingSendRef.current = { text, file };
+    setInput('');
+    setAttachedFile(null);
+    setMessages((prev) => dropEmptyAssistant(prev));
+    abortControllerRef.current?.abort();
   };
 
   const handleSignOut = () => {
@@ -796,16 +863,16 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
 
   const sessionColorById = useMemo(() => {
     const list = sessions || [];
-    const colors = sessionColorsFor(list.map((s) => s.id));
+    const colors = sessionColorsFor(list.map((s) => s.id), getTheme(theme).tokens);
     const map = {};
     list.forEach((s, i) => {
       map[s.id] = colors[i];
     });
     return map;
-  }, [sessions]);
+  }, [sessions, theme]);
 
   const chatInner = (
-    <div className={`app${embedded ? ' app--embedded' : ''}${singleSession ? ' app--single-session' : ''}${isAgentShell ? ' app--agent app--sessions-collapsed' : ''}${isAgentShell && !workspaceOpen ? ' app--workspace-collapsed' : ''}${sidebarNavOpen ? ' app--sidebar-open' : ''}`}>
+    <div className={`app${embedded ? ' app--embedded' : ''}${singleSession ? ' app--single-session' : ''}${isAgentShell ? ' app--agent app--sessions-collapsed' : ''}${sidebarNavOpen ? ' app--sidebar-open' : ''}`}>
       {!singleSession && sidebarNavOpen && (
         <button
           type="button"
@@ -896,6 +963,19 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
               })}
             </div>
           </div>
+          <div className="sidebar-settings-cluster">
+          <button
+            type="button"
+            className="sidebar-provider-settings"
+            title="Appearance"
+            aria-label="Appearance"
+            onClick={() => setAppearanceOpen(true)}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+          </button>
           <button
             type="button"
             className="sidebar-provider-settings"
@@ -908,6 +988,7 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
           </button>
+          </div>
         </aside>
       )}
       <div className="chat-container">
@@ -933,38 +1014,12 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
             ) : null}
           </div>
           <div className="header-actions">
-            {isAgentShell ? (
-              <button
-                type="button"
-                className="chat-icon-button chat-workspace-toggle"
-                onClick={toggleWorkspace}
-                aria-expanded={workspaceOpen}
-                aria-label={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
-                title={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <path d="M15 3v18" />
-                </svg>
-              </button>
-            ) : null}
             <HeaderMoreMenu
               items={[
                 {
                   id: 'agent-notes',
                   label: 'Agent notes',
-                  color: '#38bdf8',
+                  color: 'var(--chat-accent)',
                   hasPopup: 'dialog',
                   expanded: agentNotesOpen,
                   onClick: () => {
@@ -977,19 +1032,35 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                 {
                   id: 'skills',
                   label: t('skills'),
-                  color: '#38bdf8',
+                  color: 'var(--chat-accent)',
                   hasPopup: 'dialog',
                   expanded: skillsOpen,
                   onClick: () => setSkillsOpen(true),
                 },
                 {
                   id: 'bk',
-                  label: t('dorphTools'),
+                  label: t('assistants'),
                   color: '#059669',
                   icon: HEADER_APP_ICONS.bk,
                   hasPopup: 'dialog',
                   expanded: aiToolsOpen,
                   onClick: () => setAiToolsOpen(true),
+                },
+                {
+                  id: 'pewdysseus',
+                  label: t('pewdysseus'),
+                  color: 'var(--chat-accent)',
+                  hasPopup: 'dialog',
+                  expanded: pewdysseusOpen,
+                  onClick: () => setPewdysseusOpen(true),
+                },
+                {
+                  id: 'notable',
+                  label: t('notable'),
+                  color: 'var(--chat-accent)',
+                  hasPopup: 'dialog',
+                  expanded: notableOpen,
+                  onClick: () => setNotableOpen(true),
                 },
                 ...headerAppLinks,
               ]}
@@ -1058,9 +1129,9 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                   <svg viewBox="0 0 120 120" className="dorphai-neon-svg" role="img">
                     <defs>
                       <linearGradient id="dorphaiNeonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#22d3ee" />
-                        <stop offset="45%" stopColor="#818cf8" />
-                        <stop offset="100%" stopColor="#e879f9" />
+                        <stop offset="0%" stopColor="var(--chat-accent)" />
+                        <stop offset="45%" stopColor="var(--chat-highlight)" />
+                        <stop offset="100%" stopColor="var(--chat-success)" />
                       </linearGradient>
                     </defs>
                     <polygon
@@ -1290,7 +1361,7 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
           {loading && !messages.some(assistantHasBody) && (
             <div className="message assistant">
               <div className="message-bubble assistant-bubble ai-progress-status">
-                <span className="ai-progress-dot" aria-hidden="true" />
+                <ActivityOrb />
                 {loadingStatus || 'Working…'}
               </div>
             </div>
@@ -1318,7 +1389,10 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
           onFrameReady={() => postStateToIframe(aiToolsFrameRef.current, appliedAssistantRef.current)}
         />
         <DorphNotesModal open={dorphNotesOpen} onClose={() => setDorphNotesOpen(false)} />
+        <PewdysseusModal open={pewdysseusOpen} onClose={() => setPewdysseusOpen(false)} />
+        <NotableModal open={notableOpen} onClose={() => setNotableOpen(false)} />
         <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
+        <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
         <ChatProviderSettings open={providerSettingsOpen} onClose={() => setProviderSettingsOpen(false)} />
         {agentNotesOpen ? (
           <AgentNotesModal
@@ -1328,6 +1402,28 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
           />
         ) : null}
 
+        <div className="composer-dock">
+        {enableFileUpload && attachedFile ? (
+          <div className="attached-file-layer">
+            <ul className="attached-file-list">
+              <li className="attached-file-tag">
+                <span className="attached-file-name" title={attachedFile.name}>📎 {attachedFile.name}</span>
+                <button
+                  type="button"
+                  className="attached-file-remove"
+                  onClick={handleAnalyzeAttachment}
+                  disabled={loading}
+                  aria-label={t('analyzeFile')}
+                >
+                  {t('analyze')}
+                </button>
+                <button type="button" className="attached-file-remove" onClick={() => setAttachedFile(null)} aria-label={t('removeFile')}>
+                  ×
+                </button>
+              </li>
+            </ul>
+          </div>
+        ) : null}
         <form className="input-container" onSubmit={handleSend} onClick={(e) => e.stopPropagation()}>
           {appliedAssistant ? (
             <div className="applied-assistant-chip" role="status" aria-label="Applied assistant">
@@ -1366,23 +1462,6 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
               </button>
             </div>
           ) : null}
-          {enableFileUpload && attachedFile && (
-            <div className="attached-file-tag">
-              <span>📎 {attachedFile.name}</span>
-              <button
-                type="button"
-                className="attached-file-remove"
-                onClick={handleAnalyzeAttachment}
-                disabled={loading}
-                aria-label={t('analyzeFile')}
-              >
-                {t('analyze')}
-              </button>
-              <button type="button" className="attached-file-remove" onClick={() => setAttachedFile(null)} aria-label={t('removeFile')}>
-                ×
-              </button>
-            </div>
-          )}
           <div className="chat-input-gradient-frame">
             <div className="input-wrapper chat-input-inner">
             <div className={`composer-tools${isAgentShell ? ' composer-tools--six' : ''}`}>
@@ -1431,6 +1510,7 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                   ref={fileInputRef}
                   type="file"
                   accept="image/*,.pdf,application/pdf"
+                  multiple={false}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) setAttachedFile(f);
@@ -1442,8 +1522,11 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                 <button
                   type="button"
                   className="chat-icon-button chat-icon-button--attach"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={loading}
+                  onClick={() => {
+                    if (attachedFile) return;
+                    fileInputRef.current?.click();
+                  }}
+                  disabled={loading || Boolean(attachedFile)}
                   title={t('upload')}
                   aria-label={t('upload')}
                 >
@@ -1651,7 +1734,46 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
               ) : null}
             </div>
             </div>
-            <div className="composer-field">
+            <div className={`composer-field${loading ? ' composer-field--waiting' : ''}`}>
+            {loading ? (
+              <div
+                className="wait-cover"
+                role="status"
+                aria-live="polite"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleCancelRequest();
+                }}
+              >
+                <span className="wait-cover-status">{t('waitingResponse')}</span>
+                {held ? (
+                  <span className="wait-cover-held">
+                    {t('queuedDraft')}: {held.text.trim() || held.file?.name}
+                  </span>
+                ) : null}
+                <button type="button" className="wait-action" onClick={handleCancelRequest}>
+                  {t('waitCancel')}
+                </button>
+                <button
+                  type="button"
+                  className="wait-action"
+                  onClick={handleQueue}
+                  disabled={!draftReady(input, attachedFile)}
+                >
+                  {t('queueNext')}
+                </button>
+                <button
+                  type="button"
+                  className="wait-action"
+                  onClick={handleInterrupt}
+                  disabled={!draftReady(input, attachedFile)}
+                >
+                  {t('interruptInsert')}
+                </button>
+              </div>
+            ) : null}
             <textarea
               ref={inputRef}
               value={input}
@@ -1664,10 +1786,11 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                 enableFileUpload ? t('placeholderFile') : t('placeholder')
               }
               className="message-input"
-              disabled={loading}
               autoComplete="off"
               rows={isAgentShell ? 2 : 1}
             />
+            {loading ? null : (
+              <>
             {input.trim() && (
               <button
                 type="button"
@@ -1677,7 +1800,6 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
                   historyNavIndexRef.current = -1;
                   inputRef.current?.focus();
                 }}
-                disabled={loading}
                 title={t('clearText')}
                 aria-label={t('clearText')}
               >
@@ -1685,40 +1807,19 @@ export default function SkoolAiChat({ variant = 'page', enableFileUpload = true,
               </button>
             )}
             <button
-              type="button"
-              className="chat-icon-button chat-icon-button--input"
-              onClick={handleCancelRequest}
-              disabled={!loading}
-              title={loading ? t('cancelRequest') : t('noRequest')}
-              aria-label={t('cancelRequest')}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <circle cx="12" cy="12" r="10" />
-                <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-            <button
               type="submit"
               className="send-button"
-              disabled={loading || (!input.trim() && !(enableFileUpload && attachedFile))}
+              disabled={!input.trim() && !(enableFileUpload && attachedFile)}
             >
-              {loading ? '⏳' : '➤'}
+              ➤
             </button>
+              </>
+            )}
             </div>
           </div>
           </div>
         </form>
+        </div>
         {responseTimeMs != null && (
           <div className="chat-response-time" aria-live="polite">
             Response {formatResponseTime(responseTimeMs)}

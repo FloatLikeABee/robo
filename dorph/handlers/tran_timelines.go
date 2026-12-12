@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"idongivaflyinfa/ai"
 	"idongivaflyinfa/internal/htmldoc"
 	"idongivaflyinfa/publish"
 
@@ -25,37 +25,39 @@ import (
 )
 
 const (
-	timelineMaxFileBytes   = 5 * 1024 * 1024 // 5 MiB
-	timelineMaxURLBody     = 2 * 1024 * 1024 // 2 MiB fetch cap
-	timelineMaxSourceRunes = 48000
-	timelineMaxPasteRunes  = 100000
+	timelineMaxFileBytes    = 5 * 1024 * 1024 // 5 MiB
+	timelineMaxURLBody      = 2 * 1024 * 1024 // 2 MiB fetch cap
+	timelineGenerateTimeout = 4 * time.Minute
 )
 
 type timelineDoc struct {
-	ID              int       `json:"id"`
-	UserID          int       `json:"user_id"`
-	OwnerKey        string    `json:"owner_key"`
-	Title           string    `json:"title"`
-	SourceSummary   string    `json:"source_summary"`
-	SourceFileName  *string   `json:"source_file_name,omitempty"`
-	SourceURL       *string   `json:"source_url,omitempty"`
-	HasPaste        bool      `json:"has_paste"`
-	MarkdownContent string    `json:"markdown_content"`
-	HTMLContent     string    `json:"html_content"`
-	PublishedSlug   *string   `json:"published_slug,omitempty"`
-	PublishedPath   *string   `json:"published_path,omitempty"`
-	PublishedURL    string    `json:"published_url,omitempty"`
-	CreatedOn       time.Time `json:"created_on"`
-	LastUpdated     time.Time `json:"last_updated"`
+	ID              int             `json:"id"`
+	UserID          int             `json:"user_id"`
+	OwnerKey        string          `json:"owner_key"`
+	Title           string          `json:"title"`
+	SourceSummary   string          `json:"source_summary"`
+	SourceFileName  *string         `json:"source_file_name,omitempty"`
+	SourceURL       *string         `json:"source_url,omitempty"`
+	HasPaste        bool            `json:"has_paste"`
+	MarkdownContent string          `json:"markdown_content"`
+	HTMLContent     string          `json:"html_content"`
+	Events          []timelineEvent `json:"events,omitempty"`
+	PublishedSlug   *string         `json:"published_slug,omitempty"`
+	PublishedPath   *string         `json:"published_path,omitempty"`
+	PublishedURL    string          `json:"published_url,omitempty"`
+	CreatedOn       time.Time       `json:"created_on"`
+	LastUpdated     time.Time       `json:"last_updated"`
 }
 
 type timelineAIResult struct {
-	Title    string `json:"title"`
-	Markdown string `json:"markdown"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	Events      []timelineEvent `json:"events"`
+	Markdown    string          `json:"markdown"`
 }
 
 const timelineSelectCols = `id, user_id, owner_key, title, source_summary, source_file_name, source_url, has_paste,
-	markdown_content, html_content, published_slug, published_path, created_on, last_updated`
+	markdown_content, html_content, events_json, published_slug, published_path, created_on, last_updated`
 
 func (h *Handlers) timelineOwnerKey(c *gin.Context) string {
 	return h.bigNoteOwnerKey(c)
@@ -90,12 +92,12 @@ func scanTimeline(scanner interface {
 	Scan(dest ...any) error
 }) (timelineDoc, error) {
 	var t timelineDoc
-	var fileName, srcURL, pubSlug, pubPath sql.NullString
+	var fileName, srcURL, pubSlug, pubPath, eventsJSON sql.NullString
 	var createdOn, updatedOn sql.NullTime
 	var hasPaste int
 	err := scanner.Scan(
 		&t.ID, &t.UserID, &t.OwnerKey, &t.Title, &t.SourceSummary, &fileName, &srcURL, &hasPaste,
-		&t.MarkdownContent, &t.HTMLContent, &pubSlug, &pubPath,
+		&t.MarkdownContent, &t.HTMLContent, &eventsJSON, &pubSlug, &pubPath,
 		scanDestTime{&createdOn}, scanDestTime{&updatedOn},
 	)
 	if err != nil {
@@ -115,6 +117,9 @@ func scanTimeline(scanner interface {
 	if srcURL.Valid && strings.TrimSpace(srcURL.String) != "" {
 		s := srcURL.String
 		t.SourceURL = &s
+	}
+	if eventsJSON.Valid {
+		t.Events = decodeTimelineEvents(eventsJSON.String)
 	}
 	if pubSlug.Valid {
 		s := pubSlug.String
@@ -362,26 +367,33 @@ func buildTimelineHTML(title, markdown string) string {
 
 func (h *Handlers) generateTimelineContent(ctx context.Context, sourceText, preferredTitle string) (timelineAIResult, string, error) {
 	var out timelineAIResult
-	if h.aiService == nil {
+	if h == nil || !h.aiReady() {
 		return out, "", errors.New("AI service not configured")
 	}
 	sourceText = strings.TrimSpace(sourceText)
 	if sourceText == "" {
 		return out, "", errors.New("no source text to generate from")
 	}
-	sourceText = truncateRunes(sourceText, timelineMaxSourceRunes)
+
+	genCtx, cancel := context.WithTimeout(ctx, timelineGenerateTimeout)
+	defer cancel()
+	packed, err := h.packSource(genCtx, sourceText, timelineDigestInstruction)
+	if err != nil {
+		return out, "", err
+	}
 
 	var b strings.Builder
 	b.WriteString(`You create DorphData Timelines from source material.
 Respond with ONLY one compact JSON object (no markdown fences) with keys:
 - "title": short timeline title (max ~80 chars)
-- "markdown": a chronological timeline as markdown
+- "description": one short paragraph
+- "events": an ordered array of {"time":"when","detail":"what happened"}
 
-Markdown rules:
-- Use clear dated or ordered events (## headings or bullet milestones with dates when known).
-- Prefer chronological order; note uncertain dates explicitly.
-- Keep it readable and faithful to the source; do not invent major facts.
-- Aim under ~1200 words.
+Event rules:
+- Keep chronological order and stay faithful to the source.
+- When the source has no time for an event, set "time" to "—" and put the text in "detail".
+- Do not invent clock times.
+- Do not return a prose essay in place of events.
 ` + documentShapePrompt + `
 `)
 	if preferredTitle != "" {
@@ -389,11 +401,12 @@ Markdown rules:
 		b.WriteString(preferredTitle)
 	}
 	b.WriteString("\n\nSource material:\n")
-	b.WriteString(sourceText)
+	b.WriteString(packed)
 
-	genCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	raw, err := h.aiService.ChatCompletionLong(genCtx, []ai.DashScopeMessage{{Role: "user", Content: b.String()}})
+	raw, err := h.completeJSON(genCtx, b.String(), func(raw string) bool {
+		var probe timelineAIResult
+		return parseModelJSON(raw, &probe) == nil
+	})
 	if err != nil {
 		return out, "", err
 	}
@@ -404,13 +417,26 @@ Markdown rules:
 		return out, "", fmt.Errorf("parse AI timeline JSON: %w", err)
 	}
 	out.Title = strings.TrimSpace(out.Title)
-	out.Markdown = strings.TrimSpace(out.Markdown)
+	out.Description = strings.TrimSpace(out.Description)
 	if preferredTitle != "" {
 		out.Title = preferredTitle
 	}
 	if out.Title == "" {
 		out.Title = "Untitled timeline"
 	}
+	if len(out.Events) == 0 {
+		if strings.TrimSpace(out.Markdown) != "" {
+			out.Events = eventsFromMarkdown(out.Markdown)
+		} else {
+			out.Events = unstructuredEvents(packed)
+		}
+	}
+	for i := range out.Events {
+		if strings.TrimSpace(out.Events[i].Time) == "" {
+			out.Events[i].Time = "—"
+		}
+	}
+	out.Markdown = renderTimelineMarkdown(out.Description, out.Events)
 	if out.Markdown == "" {
 		return out, "", errors.New("AI returned empty timeline markdown")
 	}
@@ -422,6 +448,11 @@ Markdown rules:
 }
 
 // ListTimelines GET /api/tran/timelines
+func writeTimelineError(c *gin.Context, public string, err error) {
+	log.Printf("timeline: %s: %v", public, err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": public})
+}
+
 func (h *Handlers) ListTimelines(c *gin.Context) {
 	if h.TranMySQL == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Tran SQL store not configured"})
@@ -436,7 +467,7 @@ func (h *Handlers) ListTimelines(c *gin.Context) {
 		owner, userID, userID,
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeTimelineError(c, "Could not load timelines", err)
 		return
 	}
 	defer rows.Close()
@@ -444,7 +475,7 @@ func (h *Handlers) ListTimelines(c *gin.Context) {
 	for rows.Next() {
 		t, err := scanTimeline(rows)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			writeTimelineError(c, "Could not load timelines", err)
 			return
 		}
 		h.attachTimelineURL(&t)
@@ -491,13 +522,19 @@ func (h *Handlers) CreateTimeline(c *gin.Context) {
 	ct := strings.ToLower(c.ContentType())
 	if strings.HasPrefix(ct, "application/json") {
 		var in struct {
-			Title   string `json:"title"`
-			Paste   string `json:"paste"`
-			Content string `json:"content"`
-			URL     string `json:"url"`
+			Title       string          `json:"title"`
+			Description string          `json:"description"`
+			Events      []timelineEvent `json:"events"`
+			Paste       string          `json:"paste"`
+			Content     string          `json:"content"`
+			URL         string          `json:"url"`
 		}
 		if err := c.ShouldBindJSON(&in); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
+			return
+		}
+		if len(in.Events) > 0 {
+			h.createTimelineFromEvents(c, in.Title, in.Description, in.Events)
 			return
 		}
 		titleHint = strings.TrimSpace(in.Title)
@@ -551,11 +588,6 @@ func (h *Handlers) CreateTimeline(c *gin.Context) {
 		}
 	}
 
-	if utf8.RuneCountInString(paste) > timelineMaxPasteRunes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "paste content too long"})
-		return
-	}
-
 	hasPaste := paste != ""
 	hasURL := srcURL != ""
 	if !hasFile && !hasPaste && !hasURL {
@@ -588,8 +620,17 @@ func (h *Handlers) CreateTimeline(c *gin.Context) {
 		return
 	}
 
+	if utf8.RuneCountInString(combined) > sourceCeilingRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errSourceTooLarge.Error()})
+		return
+	}
+
 	gen, htmlOut, err := h.generateTimelineContent(c.Request.Context(), combined, titleHint)
 	if err != nil {
+		if errors.Is(err, errSourceTooLarge) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -611,12 +652,12 @@ func (h *Handlers) CreateTimeline(c *gin.Context) {
 	}
 
 	res, err := h.TranMySQL.DB.Exec(
-		`INSERT INTO timeline (user_id, owner_key, title, source_summary, source_file_name, source_url, has_paste, markdown_content, html_content)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, owner, gen.Title, summary, fileNameArg, urlArg, hasPasteInt, gen.Markdown, htmlOut,
+		`INSERT INTO timeline (user_id, owner_key, title, source_summary, source_file_name, source_url, has_paste, markdown_content, html_content, events_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, owner, gen.Title, summary, fileNameArg, urlArg, hasPasteInt, gen.Markdown, htmlOut, encodeTimelineEvents(gen.Events),
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeTimelineError(c, "Could not save the timeline", err)
 		return
 	}
 	id64, _ := res.LastInsertId()
@@ -630,6 +671,45 @@ func (h *Handlers) CreateTimeline(c *gin.Context) {
 			"html_content":     htmlOut,
 			"owner_key":        owner,
 			"user_id":          userID,
+		})
+		return
+	}
+	h.attachTimelineURL(&t)
+	c.JSON(http.StatusCreated, t)
+}
+
+func persistTimelineEvents(db *sql.DB, id int, title, markdown, eventsJSON string) (html string, err error) {
+	html = buildTimelineHTML(title, markdown)
+	_, err = db.Exec(
+		`UPDATE timeline SET title = ?, markdown_content = ?, html_content = ?, events_json = ?, last_updated = CURRENT_TIMESTAMP WHERE id = ?`,
+		title, markdown, html, eventsJSON, id,
+	)
+	return html, err
+}
+
+func (h *Handlers) createTimelineFromEvents(c *gin.Context, title, description string, events []timelineEvent) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "Untitled timeline"
+	}
+	markdown := renderTimelineMarkdown(description, events)
+	htmlOut := buildTimelineHTML(title, markdown)
+	userID := h.tranUserIDFromContext(c)
+	owner := h.timelineOwnerKey(c)
+	res, err := h.TranMySQL.DB.Exec(
+		`INSERT INTO timeline (user_id, owner_key, title, source_summary, has_paste, markdown_content, html_content, events_json)
+		 VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
+		userID, owner, title, "events", markdown, htmlOut, encodeTimelineEvents(events),
+	)
+	if err != nil {
+		writeTimelineError(c, "Could not save the timeline", err)
+		return
+	}
+	id64, _ := res.LastInsertId()
+	t, err := h.getTimelineOwned(c, int(id64))
+	if err != nil {
+		c.JSON(http.StatusCreated, gin.H{
+			"id": id64, "title": title, "markdown_content": markdown, "html_content": htmlOut, "events": events,
 		})
 		return
 	}
@@ -676,15 +756,37 @@ func (h *Handlers) PatchTimelineMarkdown(c *gin.Context) {
 		return
 	}
 	var in struct {
-		MarkdownContent string `json:"markdown_content"`
+		MarkdownContent string          `json:"markdown_content"`
+		Title           string          `json:"title"`
+		Description     string          `json:"description"`
+		Events          []timelineEvent `json:"events"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
 		return
 	}
+	if len(in.Events) > 0 {
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			title = t.Title
+		}
+		markdown := renderTimelineMarkdown(in.Description, in.Events)
+		htmlOut, err := persistTimelineEvents(h.TranMySQL.DB, id, title, markdown, encodeTimelineEvents(in.Events))
+		if err != nil {
+			writeTimelineError(c, "Could not save the timeline", err)
+			return
+		}
+		t.Title = title
+		t.MarkdownContent = markdown
+		t.HTMLContent = htmlOut
+		t.Events = in.Events
+		h.attachTimelineURL(&t)
+		c.JSON(http.StatusOK, t)
+		return
+	}
 	htmlOut, err := persistTimelineMarkdown(h.TranMySQL.DB, id, t.Title, in.MarkdownContent)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeTimelineError(c, "Could not save the timeline", err)
 		return
 	}
 	t.MarkdownContent = in.MarkdownContent

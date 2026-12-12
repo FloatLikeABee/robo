@@ -6,6 +6,7 @@ import {
   type EventInfoSubmitValues,
 } from '../components/EventInfoSubmitCard';
 import { MarkdownDetailView } from '../components/MarkdownDetailEditor';
+import { AnnotationLayer } from '../components/ReadingMarks';
 import { api, type EventInfo, type EventInfoCollectionInfo } from '../lib/api';
 
 function formatDisplayTime(iso: string): string {
@@ -389,7 +390,7 @@ export function EventsInfo() {
             value={titleQuery}
             onChange={(e) => setTitleQuery(e.target.value)}
             placeholder="Search titles"
-            className="w-full sm:max-w-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-[#f0ece4] dark:bg-[#322a4a] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            className="w-full sm:max-w-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-[#f0ece4] dark:bg-[#191F28] px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100"
           />
         </div>
         <div className="shrink-0 flex flex-wrap gap-2">
@@ -405,7 +406,7 @@ export function EventsInfo() {
           <button
             type="button"
             onClick={openIngestModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-sm font-medium"
           >
             Import
           </button>
@@ -432,12 +433,12 @@ export function EventsInfo() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700/50 bg-[#f0ece4] dark:bg-[#322a4a]/20">
+      <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700/50 bg-[#f0ece4] dark:bg-[#191F28]/20">
         {loading ? (
           <div className="bento-skeleton grid gap-4 p-4" aria-busy="true">
-            <div className="h-16 rounded-2xl bg-[#3d3148]" />
-            <div className="h-16 rounded-2xl bg-[#3d3148]" />
-            <div className="h-16 rounded-2xl bg-[#3d3148]" />
+            <div className="h-16 rounded-2xl bg-[#242D38]" />
+            <div className="h-16 rounded-2xl bg-[#242D38]" />
+            <div className="h-16 rounded-2xl bg-[#242D38]" />
           </div>
         ) : events.length === 0 ? (
           <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
@@ -524,7 +525,7 @@ export function EventsInfo() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-2xl max-h-[min(92dvh,52rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#322a4a] shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[min(92dvh,52rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#191F28] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
@@ -580,7 +581,7 @@ export function EventsInfo() {
                   type="button"
                   disabled={ingestBusy || ingestSaving || !hasIngestSource}
                   onClick={() => void runIngest()}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-xs font-medium disabled:opacity-50"
                 >
                   {ingestBusy ? 'Extracting…' : 'Extract with AI'}
                 </button>
@@ -637,7 +638,7 @@ export function EventsInfo() {
                   !ingestDrafts.some((d) => d.selected && d.title.trim())
                 }
                 onClick={() => void saveSelectedIngestDrafts()}
-                className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium disabled:opacity-50"
+                className="px-3 py-2 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-sm font-medium disabled:opacity-50"
               >
                 {ingestSaving ? 'Saving…' : 'Save selected'}
               </button>
@@ -653,7 +654,7 @@ export function EventsInfo() {
           onClick={closeAddModal}
         >
           <div
-            className="w-full max-w-lg max-h-[min(92dvh,48rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#322a4a] shadow-2xl shadow-slate-900/25 overflow-hidden"
+            className="w-full max-w-lg max-h-[min(92dvh,48rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#191F28] shadow-2xl shadow-slate-900/25 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/80 space-y-2">
@@ -685,7 +686,7 @@ export function EventsInfo() {
                   type="button"
                   disabled={aiBusy || !aiPrompt.trim()}
                   onClick={() => void runAiDraft()}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-xs font-medium disabled:opacity-50"
                 >
                   {aiBusy ? 'Generating…' : 'Generate with AI'}
                 </button>
@@ -714,7 +715,7 @@ export function EventsInfo() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-xl max-h-[min(90dvh,44rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#322a4a] shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[min(90dvh,44rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#191F28] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
@@ -759,7 +760,7 @@ export function EventsInfo() {
                       <button
                         type="button"
                         onClick={copySubmitUrl}
-                        className="shrink-0 px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium"
+                        className="shrink-0 px-3 py-2 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-xs font-medium"
                       >
                         {copied ? 'Copied' : 'Copy'}
                       </button>
@@ -802,7 +803,7 @@ export function EventsInfo() {
                         type="button"
                         disabled={emailSending !== null}
                         onClick={() => sendShareEmail('page')}
-                        className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium disabled:opacity-50"
+                        className="px-3 py-2 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-xs font-medium disabled:opacity-50"
                       >
                         {emailSending === 'page' ? 'Sending…' : 'Email submit page link'}
                       </button>
@@ -832,7 +833,7 @@ export function EventsInfo() {
             aria-label="Close drawer"
             onClick={closeDrawer}
           />
-          <div className="relative z-10 h-full w-full max-w-xl md:max-w-2xl shadow-2xl border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-[#322a4a] flex flex-col">
+          <div className="relative z-10 h-full w-full max-w-xl md:max-w-2xl shadow-2xl border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-[#191F28] flex flex-col">
             <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
               <div className="min-w-0">
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-white leading-snug break-words">
@@ -859,7 +860,9 @@ export function EventsInfo() {
               </button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 text-slate-800 dark:text-slate-200 text-sm break-words">
-              <MarkdownDetailView value={drawerEvent.detail || ''} />
+              <AnnotationLayer recordId={drawerEvent.id} markdown={drawerEvent.detail || ''}>
+                <MarkdownDetailView value={drawerEvent.detail || ''} />
+              </AnnotationLayer>
             </div>
             <div className="shrink-0 border-t border-slate-200 dark:border-slate-700 px-4 py-3 flex justify-end gap-2">
               <button

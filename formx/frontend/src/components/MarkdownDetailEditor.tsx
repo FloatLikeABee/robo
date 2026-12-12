@@ -24,7 +24,7 @@ export function MarkdownDetailEditor({
     active
       ? isPublic
         ? 'bg-violet-600 text-white'
-        : 'bg-violet-600 text-white dark:bg-violet-500'
+        : 'bg-[#65D6C4] text-[#11151B]'
       : isPublic
         ? 'text-slate-400 hover:text-slate-200'
         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100';

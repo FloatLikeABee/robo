@@ -4,7 +4,3 @@
 [submodule "notable"]
 	path = notable
 	url = https://github.com/notable/notable.git
-[submodule "robodoo"]
-	path = robodoo
-	url = https://github.com/odoo/odoo.git
-	branch = 20.0

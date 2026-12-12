@@ -14,8 +14,8 @@ function luminance(hex) {
 }
 
 test('the page is darker than the bento tiles', () => {
-  expect(luminance('#221c34')).toBeLessThan(luminance('#322a4a'));
-  expect(luminance('#322a4a')).toBeLessThan(luminance('#5c5182'));
+  expect(luminance('#11151B')).toBeLessThan(luminance('#191F28'));
+  expect(luminance('#191F28')).toBeLessThan(luminance('#242D38'));
 });
 
 test('chat transcript and workspace sit side by side', () => {

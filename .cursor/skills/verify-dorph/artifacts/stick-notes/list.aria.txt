@@ -1,0 +1,18 @@
+feature: stick-notes
+entry: /dorphdata/case-tasks
+url: http://127.0.0.1:13031/dorphdata/case-tasks
+title: DorphNotes
+
+- heading 6 "DorphNotes"
+- button "Stick notes"
+- button "Timelines"
+- button "Stories"
+- button "Research"
+- button "Study Notes"
+- button "Contents & Data"
+- button "Documents"
+- heading 6 "Stick notes"
+- button "New stick note"
+- textbox "Search stick notes"
+- button "Release checklist No description"
+- text "1 / 1"

@@ -280,7 +280,7 @@ Note rules:
 
 func (h *Handlers) generateBigNoteContent(ctx context.Context, idea, theme, kind, prompt, currentMD, currentHTML string) (bigNoteAIResult, error) {
 	var out bigNoteAIResult
-	if h.aiService == nil {
+	if h == nil || !h.aiReady() {
 		return out, errors.New("AI service not configured")
 	}
 	idea = strings.TrimSpace(idea)
@@ -294,20 +294,24 @@ func (h *Handlers) generateBigNoteContent(ctx context.Context, idea, theme, kind
 
 	genCtx, cancel := context.WithTimeout(ctx, bigNoteGenerateTimeout)
 	defer cancel()
-	userPrompt := bigNoteGeneratePrompt(idea, theme, kind, prompt, currentMD)
-	raw, err := h.aiService.ChatCompletionLong(genCtx, []ai.DashScopeMessage{{Role: "user", Content: userPrompt}})
+	packed, err := h.packSource(genCtx, idea, storyDigestInstruction)
+	if err != nil {
+		return out, wrapBigNoteAIError(err)
+	}
+	userPrompt := bigNoteGeneratePrompt(packed, theme, kind, prompt, currentMD)
+	raw, err := h.moduleComplete(genCtx, userPrompt)
 	if err != nil {
 		return out, wrapBigNoteAIError(err)
 	}
 	replies := []string{raw}
 	parsedOK := parseModelJSON(raw, &out) == nil
 	if !parsedOK || thinBigNoteMarkdown(out.Markdown) {
-		raw2, err2 := h.aiService.ChatCompletionLong(genCtx, []ai.DashScopeMessage{{Role: "user", Content: userPrompt}})
+		raw2, err2 := h.moduleComplete(genCtx, userPrompt)
 		if err2 == nil {
 			replies = append(replies, raw2)
 		}
 	}
-	return resolveBigNoteFromReplies(idea, theme, kind, replies)
+	return resolveBigNoteFromSource(idea, packed, theme, kind, replies)
 }
 
 const bigNoteGenerateTimeout = 5 * time.Minute
@@ -394,6 +398,10 @@ func expandBigNoteFromIdea(idea, md string) string {
 }
 
 func resolveBigNoteFromReplies(idea, theme, kind string, replies []string) (bigNoteAIResult, error) {
+	return resolveBigNoteFromSource(idea, idea, theme, kind, replies)
+}
+
+func resolveBigNoteFromSource(titleIdea, source, theme, kind string, replies []string) (bigNoteAIResult, error) {
 	var out bigNoteAIResult
 	have := false
 	last := ""
@@ -413,26 +421,26 @@ func resolveBigNoteFromReplies(idea, theme, kind string, replies []string) (bigN
 	}
 	if !have {
 		if looksLikeJSONEnvelope(last) {
-			out.Markdown = strings.TrimSpace(idea)
+			out.Markdown = strings.TrimSpace(source)
 		} else {
 			out.Markdown = strings.TrimSpace(stripModelFences(last))
 		}
 	}
-	finishBigNoteResult(&out, idea, kind, theme)
+	finishBigNoteResult(&out, titleIdea, source, kind, theme)
 	return out, nil
 }
 
-func finishBigNoteResult(out *bigNoteAIResult, idea, kind, theme string) {
+func finishBigNoteResult(out *bigNoteAIResult, titleIdea, source, kind, theme string) {
 	out.Title = strings.TrimSpace(out.Title)
 	out.Markdown = strings.TrimSpace(out.Markdown)
 	out.HTML = strings.TrimSpace(out.HTML)
 	if out.Title == "" || out.Title == "Untitled note" {
-		out.Title = titleFromIdea(idea)
+		out.Title = titleFromIdea(titleIdea)
 	}
 	if out.Markdown == "" {
-		out.Markdown = "# " + out.Title + "\n\n" + idea
+		out.Markdown = "# " + out.Title + "\n\n" + source
 	}
-	out.Markdown = expandBigNoteFromIdea(idea, out.Markdown)
+	out.Markdown = expandBigNoteFromIdea(source, out.Markdown)
 	if kind == "questionnaire" && len(out.Questions) == 0 {
 		out.Questions = []bigNoteQuestion{{
 			ID:    "q1",
@@ -671,8 +679,8 @@ func (h *Handlers) CreateBigNote(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "idea is required"})
 		return
 	}
-	if utf8.RuneCountInString(idea) > 8000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "idea too long"})
+	if utf8.RuneCountInString(idea) > sourceCeilingRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errSourceTooLarge.Error()})
 		return
 	}
 	theme := strings.TrimSpace(in.Theme)

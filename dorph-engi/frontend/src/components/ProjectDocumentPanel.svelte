@@ -494,7 +494,7 @@
   }
 
   .md-prose :global(a) {
-    color: #38bdf8;
+    color: #65D6C4;
   }
 
   .md-prose :global(code) {

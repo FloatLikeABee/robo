@@ -1,7 +1,7 @@
 import { API_BASE_URL } from '../apiBase';
 import { getDorphToken } from '../auth/dorphSession';
 
-function parseSSEBlock(block) {
+export function parseSSEBlock(block) {
   let event = 'message';
   const dataLines = [];
   for (const line of block.split('\n')) {
@@ -17,7 +17,7 @@ function parseSSEBlock(block) {
 /**
  * POST /api/chat with stream:true. Invokes onReasoning/onContent during SSE; resolves with final ChatResponse from the done event.
  */
-export async function postChatStream(body, { signal, onReasoning, onContent } = {}) {
+export async function postChatStream(body, { signal, onReasoning, onContent, onStatus } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   const token = getDorphToken();
   if (token) {
@@ -66,7 +66,9 @@ export async function postChatStream(body, { signal, onReasoning, onContent } = 
         continue;
       }
       const { event, data } = parseSSEBlock(block);
-      if (event === 'reasoning' && onReasoning) {
+      if (event === 'status' && onStatus) {
+        onStatus(data);
+      } else if (event === 'reasoning' && onReasoning) {
         onReasoning(data);
       } else if (event === 'content' && onContent) {
         onContent(data);

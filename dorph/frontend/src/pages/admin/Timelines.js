@@ -9,9 +9,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemText,
   Stack,
   Tab,
   Tabs,
@@ -26,9 +23,12 @@ import PublishOutlinedIcon from '@mui/icons-material/PublishOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
+import BentoMasterRail from '../../components/admin/BentoMasterRail';
 import { useConfirm } from '../../components/ConfirmDialog';
 import MarkdownEditor from '../../components/admin/MarkdownEditor';
-import { darkPreviewIframeSx, withDarkPreviewSrcDoc } from '../../lib/darkPreviewSrcDoc';
+import { AnnotatedHtmlFrame } from '../../components/admin/AnnotatedHtmlFrame';
+import { HtmlStickyWorkspace } from '../../components/admin/HtmlStickyWorkspace';
+import { parseTimelinePaste } from '../../lib/timelinePaste';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -67,11 +67,14 @@ export default function Timelines() {
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [previewTab, setPreviewTab] = useState(0);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [draftMd, setDraftMd] = useState('');
   const [savingMd, setSavingMd] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
+  const [createEvents, setCreateEvents] = useState([{ time: '', detail: '' }]);
   const [paste, setPaste] = useState('');
   const [url, setUrl] = useState('');
   const [file, setFile] = useState(null);
@@ -134,6 +137,8 @@ export default function Timelines() {
 
   const resetCreateForm = () => {
     setCreateTitle('');
+    setCreateDescription('');
+    setCreateEvents([{ time: '', detail: '' }]);
     setPaste('');
     setUrl('');
     setFile(null);
@@ -150,6 +155,34 @@ export default function Timelines() {
     setSelectedId(created.id);
     setDraftMd(created.markdown_content || '');
     setPreviewTab(0);
+  };
+
+  const onSaveEvents = async () => {
+    const events = createEvents
+      .map((event) => ({ time: event.time.trim() || '—', detail: event.detail.trim() }))
+      .filter((event) => event.detail);
+    if (!createTitle.trim() || events.length === 0) {
+      setFormWarning('Enter a title and at least one detail.');
+      return;
+    }
+    if (creating) return;
+    setCreating(true);
+    setFormWarning('');
+    try {
+      const res = await tranApi.post(tranEndpoints.timelines, {
+        title: createTitle.trim(),
+        description: createDescription.trim(),
+        events,
+      });
+      applyCreated(res.data);
+      setCreateOpen(false);
+      resetCreateForm();
+      setInfo('Timeline saved.');
+    } catch (err) {
+      setFormWarning(err.response?.data?.error || err.message || 'Could not save the timeline');
+    } finally {
+      setCreating(false);
+    }
   };
 
   const onCreate = async () => {
@@ -335,46 +368,25 @@ export default function Timelines() {
             width: { xs: '100%', md: 300 },
             maxHeight: { xs: selectedId ? 160 : '40%', md: 'none' },
             flexShrink: 0,
-            border: 1,
-            borderColor: 'divider',
-            borderRadius: 1,
-            overflow: 'auto',
-            bgcolor: 'background.paper',
+            minHeight: 0,
           }}
         >
-          {loading ? (
-            <Box sx={{ p: 2, display: 'flex', justifyContent: 'center' }}>
-              <CircularProgress size={28} />
-            </Box>
-          ) : sorted.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
-              No timelines yet. Create one from a document, URL, or paste. Prior Stories are not imported into
-              Timelines.
-            </Typography>
-          ) : (
-            <List dense disablePadding>
-              {sorted.map((n) => (
-                <ListItemButton
-                  key={n.id}
-                  selected={selectedId === n.id}
-                  onClick={() => setSelectedId(n.id)}
-                  alignItems="flex-start"
-                >
-                  <ListItemText
-                    primary={n.title || `Timeline #${n.id}`}
-                    secondary={
-                      <>
-                        {formatWhen(n.last_updated)}
-                        {n.published_path ? ' · published' : ''}
-                      </>
-                    }
-                    primaryTypographyProps={{ noWrap: true, fontWeight: 600 }}
-                    secondaryTypographyProps={{ noWrap: true }}
-                  />
-                </ListItemButton>
-              ))}
-            </List>
-          )}
+          <BentoMasterRail
+            items={sorted.map((n) => ({
+              id: n.id,
+              primary: n.title || `Timeline #${n.id}`,
+              secondary: `${formatWhen(n.last_updated)}${n.published_path ? ' · published' : ''}`,
+            }))}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            loading={loading}
+            empty={
+              <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+                No timelines yet. Create one from a document, URL, or paste. Prior Stories are not imported into
+                Timelines.
+              </Typography>
+            }
+          />
         </Box>
 
         <Box
@@ -476,21 +488,20 @@ export default function Timelines() {
                 {previewTab === 0 ? (
                   <MarkdownEditor value={draftMd} onChange={setDraftMd} minRows={14} hint={false} />
                 ) : (
-                  <Box
-                    sx={{
-                      flex: 1,
-                      minHeight: 0,
-                      overflow: 'hidden',
-                      bgcolor: '#0b1220',
-                    }}
-                  >
-                    <Box
-                      component="iframe"
-                      title="Timeline HTML preview"
-                      srcDoc={withDarkPreviewSrcDoc(selected.html_content || '<p>No HTML</p>')}
-                      sandbox=""
-                      sx={darkPreviewIframeSx}
-                    />
+                  <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    <Stack direction="row" spacing={1} sx={{ p: 1, flexShrink: 0, bgcolor: '#0b1220' }}>
+                      <Button size="small" variant="outlined" onClick={() => setWorkspaceOpen(true)}>
+                        Open workspace
+                      </Button>
+                    </Stack>
+                    <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
+                      <AnnotatedHtmlFrame
+                        title="Timeline HTML preview"
+                        html={selected.html_content || '<p>No HTML</p>'}
+                        surface="timeline"
+                        recordId={selected.id}
+                      />
+                    </Box>
                   </Box>
                 )}
               </Box>
@@ -541,10 +552,51 @@ export default function Timelines() {
               disabled={creating}
             />
             <TextField
+              label="Description"
+              value={createDescription}
+              onChange={(e) => setCreateDescription(e.target.value)}
+              fullWidth
+              size="small"
+              disabled={creating}
+            />
+            {createEvents.map((event, index) => (
+              <Stack key={index} direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField
+                  label={`Time ${index + 1}`}
+                  value={event.time}
+                  onChange={(e) => setCreateEvents((prev) => prev.map((row, i) => (i === index ? { ...row, time: e.target.value } : row)))}
+                  size="small"
+                  disabled={creating}
+                />
+                <TextField
+                  label="Detail"
+                  value={event.detail}
+                  onChange={(e) => setCreateEvents((prev) => prev.map((row, i) => (i === index ? { ...row, detail: e.target.value } : row)))}
+                  size="small"
+                  fullWidth
+                  disabled={creating}
+                />
+              </Stack>
+            ))}
+            <Button
+              size="small"
+              onClick={() => setCreateEvents((prev) => [...prev, { time: '', detail: '' }])}
+              disabled={creating}
+            >
+              Add event
+            </Button>
+            <TextField
               label="Paste content (optional)"
               value={paste}
               onChange={(e) => {
-                setPaste(e.target.value);
+                const next = e.target.value;
+                setPaste(next);
+                const parsed = parseTimelinePaste(next);
+                if (parsed) {
+                  setCreateTitle(parsed.title);
+                  setCreateDescription(parsed.description);
+                  setCreateEvents(parsed.events);
+                }
                 setFormWarning('');
               }}
               fullWidth
@@ -558,11 +610,24 @@ export default function Timelines() {
           <Button onClick={() => setCreateOpen(false)} disabled={creating}>
             Cancel
           </Button>
+          <Button onClick={onSaveEvents} disabled={creating}>
+            Save events
+          </Button>
           <Button variant="contained" onClick={onCreate} disabled={creating}>
             {creating ? <CircularProgress size={20} /> : 'Generate'}
           </Button>
         </DialogActions>
       </Dialog>
+      {selected ? (
+        <HtmlStickyWorkspace
+          open={workspaceOpen}
+          onClose={() => setWorkspaceOpen(false)}
+          title={selected.title || 'Timeline'}
+          html={selected.html_content || '<p>No HTML</p>'}
+          surface="timeline"
+          recordId={selected.id}
+        />
+      ) : null}
     </Box>
   );
 }

@@ -7,8 +7,11 @@ import './index.css';
 import { appRouter } from './appRouter';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { installLocaleListener } from './lib/locale';
+import { applyTheme } from './lib/themes/registry';
+import { resolveChatTheme } from './lib/chatTheme';
 
 installLocaleListener();
+applyTheme(resolveChatTheme());
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

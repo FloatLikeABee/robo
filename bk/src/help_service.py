@@ -254,3 +254,65 @@ class HelpService:
                 error=str(e),
             )
 
+    def chat_collection(self, collection: str, question: str, n_results: int = 6) -> HelpResponse:
+        """Answer a question grounded strictly in a single RAG collection's knowledge.
+
+        Reuses the same retrieve + LLM + markdown plumbing as The Help, but with a neutral
+        prompt so the answer stays scoped to the collection instead of system documentation.
+        """
+        try:
+            collections = [c["name"] for c in self.rag_system.list_collections()]
+            if collection not in collections:
+                return HelpResponse(
+                    answer=f"The knowledge base `{collection}` was not found.",
+                    sources=[],
+                    used_rag=False,
+                    error="collection_not_found",
+                )
+
+            results = self.rag_system.query_collection(collection, question, n_results)
+            sources_out: List[HelpSource] = []
+            if results:
+                context_parts: List[str] = []
+                for r in results:
+                    text = r.get("content") or r.get("text") or ""
+                    meta: Dict[str, Any] = r.get("metadata") or {}
+                    context_parts.append(text)
+                    sources_out.append(
+                        HelpSource(
+                            collection=collection,
+                            document_id=meta.get("id") or meta.get("document_id"),
+                            score=r.get("score") or meta.get("score"),
+                            metadata=meta,
+                        )
+                    )
+                context_text = "\n\n---\n\n".join(context_parts)
+                used_rag = True
+            else:
+                context_text = "No matching information was found in this knowledge base."
+                used_rag = False
+
+            prompt = (
+                f"You are a knowledge assistant for the **{collection}** knowledge base.\n"
+                "Answer the user's question using ONLY the context below, which is drawn from that knowledge base.\n"
+                "Always answer in clear, structured markdown, with headings, lists, or tables where helpful.\n\n"
+                "### Knowledge base context\n\n"
+                f"{context_text}\n\n"
+                "### User question\n\n"
+                f"{question}\n\n"
+                "### Instructions\n"
+                "- Use only the information in the context above.\n"
+                "- If the answer is not in the context, say you don't have that information in this knowledge base. Do not invent facts.\n"
+            )
+
+            answer = self._get_llm().generate(prompt)
+            return HelpResponse(answer=answer, sources=sources_out, used_rag=used_rag, error=None)
+        except Exception as e:
+            self.logger.error(f"Error in HelpService.chat_collection({collection}): {e}")
+            return HelpResponse(
+                answer="Sorry, something went wrong while answering from this knowledge base.",
+                sources=[],
+                used_rag=False,
+                error=str(e),
+            )
+

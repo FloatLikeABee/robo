@@ -8,6 +8,13 @@ function rows(n) {
   }));
 }
 
+test('stick note palettes stay dusk analog, not paper yellow orange or cyan', () => {
+  const banned = /#fde68a|#fdba74|#f97316|#ea580c|#93c5fd|#67e8f9|#2563eb|#38bdf8|#3b82f6|#8b5cf6|#e879f9|#7c3aed|#221c34|#322a4a/i;
+  STICKER_PALETTE.concat(STICKER_TITLE_PALETTE).forEach((hex) => {
+    expect(hex).not.toMatch(banned);
+  });
+});
+
 test('first twelve stickers use different stable colors', () => {
   const list = rows(12);
   const first = stickerColorMap(list);

@@ -56,12 +56,12 @@ export function buildPublishHtml(record) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
-body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1.25rem;line-height:1.55;background:#221c34;color:#f4f0fa}
-h1{font-size:1.6rem;color:#a78bfa}h2{font-size:1.15rem;margin-top:1.75rem;color:#8b5cf6}
-a{color:#f97316}
+body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1.25rem;line-height:1.55;background:#11151B;color:#E5EDF5}
+h1{font-size:1.6rem;color:#83B9FF}h2{font-size:1.15rem;margin-top:1.75rem;color:#65D6C4}
+a{color:#55C99A}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{border:1px solid #3d3458;padding:.4rem .55rem;text-align:left}
-th{background:#322a4a}
+th,td{border:1px solid #34404D;padding:.4rem .55rem;text-align:left}
+th{background:#191F28}
 </style>
 </head>
 <body>

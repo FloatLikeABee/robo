@@ -16,6 +16,6 @@ These archived changes are history, not work to re-implement, and their delta sp
 
 Active changes that still mention a Files tab are not permission to bring it back: `dorphai-agent-workspace`, `dorphai-restore-missing-webpack-modules`, and `platform-trim-readme-chat-skills`. Their proposals mark that part superseded.
 
-## Dorph AI chat visual preset
+## Dorph AI appearance themes
 
-Dorph AI uses a **single twilight glass** chat preset (`data-chat-theme='twilight'`): mid-luminance background, purple primary and orange highlight accents, frosted panels. There is no end-user light/dark toggle; legacy `dark` / `light` localStorage keys migrate to `twilight` once.
+Dorph AI chrome is a multi-theme app. Graphite Aurora (`data-chat-theme='twilight'`) is the default: charcoal surfaces, teal primary, ice-blue secondary. Operators pick among eight complete palettes (including Arctic Silver, the light scheme) from Appearance & Themes. Legacy `dark` migrates to `twilight`; legacy `light` migrates to `arctic-silver`. Generated HTML documents, grill write, public Event Logs forms, and pixel-art fixtures stay Graphite Aurora / colour-free and do not follow the operator theme.

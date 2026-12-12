@@ -65,50 +65,34 @@ html.public-form-page #root {
 /* ── Scrollbars (dark / futuristic) ── */
 .dark {
   scrollbar-width: thin;
-  scrollbar-color: rgba(167, 139, 250, 0.65) rgba(8, 8, 16, 0.85);
+  scrollbar-color: #65d6c4 #11151b;
 }
 
 .dark *::-webkit-scrollbar-track {
-  background: linear-gradient(180deg, rgba(8, 8, 16, 0.92), rgba(12, 10, 22, 0.78));
+  background: #11151b;
   border-radius: 999px;
   margin: 2px;
 }
 
 .dark *::-webkit-scrollbar-thumb {
-  background: linear-gradient(
-    180deg,
-    rgba(196, 181, 253, 0.95) 0%,
-    rgba(139, 92, 246, 0.75) 42%,
-    rgba(217, 70, 239, 0.65) 100%
-  );
+  background: #34404d;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 0 10px rgba(139, 92, 246, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border: 1px solid #34404d;
 }
 
 .dark *::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(
-    180deg,
-    rgba(221, 214, 254, 1) 0%,
-    rgba(167, 139, 250, 0.9) 45%,
-    rgba(232, 121, 249, 0.8) 100%
-  );
-  box-shadow:
-    0 0 14px rgba(168, 85, 247, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  background: #65d6c4;
 }
 
 .dark *::-webkit-scrollbar-corner {
   background: rgba(8, 8, 16, 0.9);
 }
 
-/* AI assistant drawer — match SheetX violet scrollbars in dark mode */
+/* AI assistant drawer — match Event Logs aurora scrollbars in dark mode */
 .dark html[data-chat-theme='dark'] {
-  --chat-scrollbar-track: rgba(8, 8, 16, 0.88);
-  --chat-scrollbar-thumb: rgba(139, 92, 246, 0.55);
-  --chat-scrollbar-thumb-hover: rgba(217, 70, 239, 0.72);
+  --chat-scrollbar-track: #11151b;
+  --chat-scrollbar-thumb: #34404d;
+  --chat-scrollbar-thumb-hover: #65d6c4;
 }
 
 /* Public AI Sheet (/s/:slug) — render assistant markdown like a markdown view */
@@ -337,4 +321,59 @@ html.public-form-page #root {
     break-inside: avoid-page;
     page-break-inside: avoid;
   }
+}
+
+.study-quill .ql-toolbar.ql-snow,
+.study-quill .ql-container.ql-snow {
+  border-color: #34404d;
+}
+.study-quill .ql-toolbar.ql-snow {
+  background: #191f28;
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+}
+.study-quill .ql-container.ql-snow {
+  background: #11151b;
+  color: #e5edf5;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  font-size: 0.95rem;
+}
+.study-quill .ql-editor {
+  min-height: 16rem;
+}
+.study-quill .ql-editor.ql-blank::before {
+  color: #91a0b1;
+  font-style: normal;
+}
+.study-quill .ql-snow .ql-stroke {
+  stroke: #91a0b1;
+}
+.study-quill .ql-snow .ql-fill {
+  fill: #91a0b1;
+}
+.study-quill .ql-snow .ql-picker {
+  color: #e5edf5;
+}
+.study-quill .ql-snow .ql-picker-options {
+  background: #191f28;
+  border-color: #34404d;
+}
+
+.study-quill--modal {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.study-quill--modal .ql-toolbar {
+  flex-shrink: 0;
+}
+.study-quill--modal .ql-container {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.study-quill--modal .ql-editor {
+  min-height: 100%;
 }

@@ -179,20 +179,6 @@ Pinned upstream commit: `3d01007b9f573af9b4fed8e6e152bafcddeaeba5` (`dev`). The 
 ./start-all.sh start pewdysseus
 ```
 
-### Robodoo
-
-Robodoo is upstream [Odoo](https://github.com/odoo/odoo) 20.0 (submodule, pinned) adapted under the Robodoo name, opened from the Dorph AI header. `./start-all.sh` starts it with the rest of the stack on `http://127.0.0.1:7031`. It keeps its own Odoo login (default `admin` / `admin` on the fresh local db).
-
-Unlike the rest of the stack, Odoo needs **PostgreSQL**. With no Docker, `start-all.sh` runs an app-owned Postgres cluster under `robodoo/data/pg` on `127.0.0.1:5433` using the Homebrew `postgresql@16` binaries (`brew install postgresql@16`); the system Postgres on 5432 is untouched. The venv needs Python 3.11–3.13 (Odoo deps lack 3.14 wheels); `python-ldap` is dropped from the install (LDAP auth only). Branding lives in `patches/robodoo-branding.patch`, applied when the workspace starts.
-
-**AI control:** `scripts/robodoo_mcp.py` is a stdio MCP server wrapping Odoo's JSON-RPC API (`search_read` / `create` / `write` / `unlink` / `fields` / generic `call`, full read/write/delete). On start, `scripts/robodoo_register_mcp.py` registers it in Pewdysseus's `mcp_servers` table so the Dorph/Pewdysseus agent can drive the ERP.
-
-```bash
-./start-all.sh start robodoo
-```
-
-The Postgres cluster is left running after start (like the Pewdysseus Chroma side-service). Stop it with `/opt/homebrew/opt/postgresql@16/bin/pg_ctl -D robodoo/data/pg stop`.
-
 ---
 
 ## Logs and state

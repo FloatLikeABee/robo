@@ -88,7 +88,7 @@ func renderStatFence(block string) string {
 			w = 1
 		}
 		y := 8 + i*28
-		fills := []string{"#8b5cf6", "#a78bfa", "#f97316", "#fbbf24"}
+		fills := []string{"#65D6C4", "#83B9FF", "#55C99A", "#8EE0D2"}
 		fmt.Fprintf(&b, `<rect x="108" y="%d" height="16" width="%d" rx="4" fill="%s"/>`, y, w, fills[i%len(fills)])
 		fmt.Fprintf(&b, `<text x="0" y="%d" fill="#94a3b8" font-size="12" font-family="system-ui,sans-serif">%s</text>`, y+13, html.EscapeString(row.label))
 	}

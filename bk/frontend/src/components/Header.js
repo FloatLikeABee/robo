@@ -74,7 +74,7 @@ const Header = () => {
             fontSize: '0.8rem',
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
-            color: '#f4f0fa',
+            color: '#E5EDF5',
           }}
         >
           {t('dorphTools')}

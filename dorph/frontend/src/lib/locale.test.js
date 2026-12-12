@@ -38,5 +38,7 @@ test('every english catalog key has simplified chinese', () => {
   }
   expect(zh.dorphAI).toBe('Dorph AI');
   expect(zh.dorphNotes).toBe('DorphNotes');
-  expect(zh.dorphTools).toBe('DorphTools');
+  expect(zh.assistants).toBe('Assistants');
+  expect(zh.pewdysseus).toBe('Pewdysseus');
+  expect(zh.notable).toBe('Notability');
 });

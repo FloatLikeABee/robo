@@ -18,19 +18,19 @@ const LEGACY_THEME_RE = /#2dd4bf|#134e4a|#10b981|#059669|#0f766e/i
 
 const LEGACY_THEME_OVERRIDE = `<style id="dorph-dark-theme-override">
 :root {
-  --ink: #e8eef7;
-  --muted: #94a3b8;
-  --line: #1e293b;
-  --bg: #0b1220;
-  --card: #111827;
-  --accent: #38bdf8;
-  --accent-purple: #818cf8;
+  --ink: #E5EDF5;
+  --muted: #91A0B1;
+  --line: #34404D;
+  --bg: #11151B;
+  --card: #191F28;
+  --accent: #65D6C4;
+  --accent-purple: #83B9FF;
 }
 body {
-  background: radial-gradient(1200px 600px at 10% -10%, #1e3a5f 0%, #0b1220 55%) !important;
-  color: #e8eef7 !important;
+  background: #11151B !important;
+  color: #E5EDF5 !important;
 }
-a, .prose a { color: #38bdf8 !important; }
+a, .prose a { color: #65D6C4 !important; }
 </style>`
 
 function needsLegacyThemeOverride(html: string) {

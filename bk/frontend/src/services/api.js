@@ -52,6 +52,15 @@ export const deleteRAGCollection = async (collectionName) => {
   return response.data;
 };
 
+/** Chat with a RAG collection: LLM answer grounded only in that collection. */
+export const chatRAGCollection = async (collectionName, question, nResults = 6) => {
+  const response = await api.post(`/rag/collections/${collectionName}/chat`, {
+    question,
+    n_results: nResults,
+  });
+  return response.data;
+};
+
 // Agents
 export const getAgents = async () => {
   const response = await api.get('/agents');
@@ -539,6 +548,7 @@ const apiService = {
   suggestRAGTitle,
   validateRAGData,
   queryRAGCollection,
+  chatRAGCollection,
   deleteRAGCollection,
   getAgents,
   getAgent,

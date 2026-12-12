@@ -1,13 +1,28 @@
 <!DOCTYPE html>
-<html lang="en" data-chat-theme="dark">
+<html lang="en" data-chat-theme="twilight">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" id="dorph-favicon-svg" href="%PUBLIC_URL%/icons/dorph-ai-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" id="dorph-apple-touch" href="%PUBLIC_URL%/icons/dorph-ai-192.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#020408" />
+    <meta name="theme-color" content="#11151B" />
     <meta name="color-scheme" content="dark" />
+    <script>
+      (function () {
+        try {
+          var k = localStorage.getItem('skool-ai-chat-theme');
+          var id = !k || k === 'dark' || k === 'graphite-aurora' ? 'twilight' : k === 'light' ? 'arctic-silver' : k;
+          document.documentElement.setAttribute('data-chat-theme', id);
+          var light = id === 'arctic-silver';
+          document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+          var m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.setAttribute('content', light ? 'light' : 'dark');
+        } catch (e) {
+          document.documentElement.setAttribute('data-chat-theme', 'twilight');
+        }
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

@@ -71,6 +71,7 @@ POST /api/knowledge/files — multipart file (md/json/csv/txt/pdf); form index_t
 DELETE /api/knowledge/files/:id
 GET /api/graph/health
 POST /api/graph/search — body JSON: query, limit
+GET /api/graph/explore — Knowledge Library neighborhood {nodes, edges, available}
 
 AI skills store:
 GET /api/skills ; GET /api/skills/:id
@@ -338,10 +339,33 @@ func persistManagementCachesAsync(cacheKey, userID, sessionID, prompt, reply str
 	}()
 }
 
+func managementStatusForPath(path string) string {
+	p := strings.TrimSpace(path)
+	if i := strings.IndexByte(p, '?'); i >= 0 {
+		p = p[:i]
+	}
+	switch {
+	case strings.HasPrefix(p, "/api/graph/search"):
+		return "Searching Knowledge Library…"
+	case strings.HasPrefix(p, "/api/knowledge"):
+		return "Reading knowledge files…"
+	case strings.HasPrefix(p, "/api/tran/"):
+		return "Fetching workspace data…"
+	default:
+		return "Running Dorph tools…"
+	}
+}
+
+func emitStatus(onStatus func(string), line string) {
+	if onStatus != nil && line != "" {
+		onStatus(line)
+	}
+}
+
 // chatWithManagementTools runs a multi-turn loop: the model may issue JSON API calls executed against the local Gin router.
 // agentInstructions is optional extra persona text from a selected Dorph AI agent.
 // skillIDs optionally loads full skill bodies in addition to the enabled skills catalog.
-func (h *Handlers) chatWithManagementTools(c *gin.Context, userID, sessionID, userPrompt, agentInstructions string, skillIDs []string, agentMemoryContext string, emit ai.StreamEmit) (string, string, []string, error) {
+func (h *Handlers) chatWithManagementTools(c *gin.Context, userID, sessionID, userPrompt, agentInstructions string, skillIDs []string, agentMemoryContext string, emit ai.StreamEmit, onStatus func(string)) (string, string, []string, error) {
 	ctx := context.Background()
 	svc := h.aiForChat(c)
 	// Key the exact cache on the bearer subject and the enabled-lesson fingerprint.
@@ -403,6 +427,7 @@ func (h *Handlers) chatWithManagementTools(c *gin.Context, userID, sessionID, us
 	toolLog := make([]string, 0, managementToolMaxRounds)
 
 	for round := 0; round < managementToolMaxRounds; round++ {
+		emitStatus(onStatus, "Thinking…")
 		var reply string
 		var reasoning string
 		var err error
@@ -467,6 +492,7 @@ func (h *Handlers) chatWithManagementTools(c *gin.Context, userID, sessionID, us
 			return reply, "", toolLog, nil
 		}
 
+		emitStatus(onStatus, managementStatusForPath(call.Path))
 		code, body := h.execManagementAPI(c, call.Method, call.Path, call.Query, call.Body)
 		tb := truncateRunes(string(body), maxToolResultRunes)
 		toolMsg := fmt.Sprintf("TOOL_RESULT http_status=%d\n%s", code, tb)

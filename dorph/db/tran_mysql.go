@@ -140,6 +140,7 @@ func ensureTimelinesSchemaMySQL(db *sql.DB) error {
 		  has_paste TINYINT(1) NOT NULL DEFAULT 0,
 		  markdown_content LONGTEXT NOT NULL,
 		  html_content LONGTEXT NOT NULL,
+		  events_json LONGTEXT NULL,
 		  published_slug VARCHAR(255) NULL,
 		  published_path VARCHAR(512) NULL,
 		  created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -149,6 +150,21 @@ func ensureTimelinesSchemaMySQL(db *sql.DB) error {
 		  KEY ix_timeline_owner (owner_key),
 		  KEY ix_timeline_created (created_on),
 		  UNIQUE KEY uq_timeline_published_slug (published_slug)
+		)`)
+	if err != nil {
+		return err
+	}
+	_, alterErr := db.Exec(`ALTER TABLE timeline ADD COLUMN events_json LONGTEXT NULL`)
+	if alterErr != nil && !strings.Contains(strings.ToLower(alterErr.Error()), "duplicate") && !strings.Contains(alterErr.Error(), "1060") {
+		return alterErr
+	}
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS reading_annotation (
+		  owner_key VARCHAR(191) NOT NULL,
+		  surface VARCHAR(64) NOT NULL,
+		  record_id VARCHAR(64) NOT NULL,
+		  marks_json LONGTEXT NOT NULL,
+		  PRIMARY KEY (owner_key, surface, record_id)
 		)`)
 	return err
 }

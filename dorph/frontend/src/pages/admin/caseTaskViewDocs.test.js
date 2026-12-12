@@ -8,7 +8,8 @@ test('mermaid fence keeps language class for HTML preview', () => {
   expect(html).toContain('language-mermaid');
   expect(html).toContain('flowchart LR');
   expect(html).toContain('Arial');
-  expect(html).toContain('#a78bfa');
-  expect(html).toContain('#f97316');
+  expect(html).toContain('#65D6C4');
+  expect(html).toContain('#83B9FF');
+  expect(html).toContain('#55C99A');
   expect(html).not.toContain('Georgia');
 });

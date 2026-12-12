@@ -19,7 +19,6 @@ export default function GrillModal({
   const [html, setHtml] = useState('');
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [frameHeight, setFrameHeight] = useState(280);
 
   useEffect(() => {
     let dead = false;
@@ -66,9 +65,6 @@ export default function GrillModal({
       },
       onReview: (text) => setDraft(text),
       onError: (message) => setError(message),
-      onResize: (height) => {
-        if (height > 80 && height < 900) setFrameHeight(height);
-      },
       post: (msg) => {
         if (frame.contentWindow) frame.contentWindow.postMessage(msg, '*');
       },
@@ -90,7 +86,7 @@ export default function GrillModal({
       open
       onClose={onClose}
       fullWidth
-      maxWidth="sm"
+      maxWidth="md"
       aria-labelledby="grill-title"
       PaperProps={{
         sx: {
@@ -98,13 +94,17 @@ export default function GrillModal({
           color: '#e8eef7',
           fontFamily: font,
           backgroundImage: 'none',
+          minHeight: '70vh',
+          height: '70vh',
+          display: 'flex',
+          flexDirection: 'column',
         },
       }}
     >
-      <DialogTitle id="grill-title" sx={{ fontFamily: font, color: '#a78bfa' }}>
+      <DialogTitle id="grill-title" sx={{ fontFamily: font, color: '#e8eef7' }}>
         AI assist
       </DialogTitle>
-      <DialogContent sx={{ fontFamily: font }}>
+      <DialogContent sx={{ fontFamily: font, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, p: 0, overflow: 'hidden' }}>
         {error ? (
           <Typography color="error" variant="body2" sx={{ mb: 1 }}>
             {error}
@@ -118,7 +118,9 @@ export default function GrillModal({
             sandbox="allow-scripts"
             sx={{
               width: '100%',
-              height: frameHeight,
+              flex: 1,
+              height: '100%',
+              minHeight: 0,
               border: 0,
               borderRadius: 1,
               bgcolor: '#070b14',

@@ -58,7 +58,6 @@ import { validateJsonDetailStructure } from './jsonDetailValidate';
 import ExtractJsonFromTextDialog from './ExtractJsonFromTextDialog';
 import { useConfirm } from '../ConfirmDialog';
 import {
-  DETAIL_DRAWER_BG_DARK,
   DETAIL_PANEL_BG_DARK,
   DETAIL_CARD_SX_DARK,
 } from './detailViewTheme';
@@ -508,8 +507,8 @@ export default function AdminDataGrid({
   const isDark = theme.palette.mode === 'dark';
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   const isCompact = useMediaQuery(theme.breakpoints.down('md'));
-  const headerAccentBg = getAdminTableHeaderBg(theme.palette.mode);
-  const headerAccentColor = getAdminTableHeaderColor(theme.palette.mode);
+  const headerAccentBg = getAdminTableHeaderBg();
+  const headerAccentColor = getAdminTableHeaderColor();
   const storageKey = useMemo(() => (title || 'table').replace(/\s+/g, '-').toLowerCase(), [title]);
   const detailJsonKeysSignature = useMemo(
     () =>
@@ -2116,7 +2115,7 @@ export default function AdminDataGrid({
             variant="outlined"
             sx={{
               p: 2,
-              ...(isDark ? DETAIL_CARD_SX_DARK : { bgcolor: 'background.default', border: '1px solid rgba(0,0,0,0.1)' }),
+              ...DETAIL_CARD_SX_DARK,
             }}
           >
             <TextField
@@ -2510,7 +2509,7 @@ export default function AdminDataGrid({
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
-            bgcolor: isDark ? DETAIL_DRAWER_BG_DARK : 'background.default',
+            bgcolor: 'background.default',
             pt: { xs: 'env(safe-area-inset-top)', sm: 0 },
             pb: { xs: 'env(safe-area-inset-bottom)', sm: 0 },
           },
@@ -2523,7 +2522,7 @@ export default function AdminDataGrid({
             px: 1.5,
             py: 0.5,
             borderBottom: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.12)',
-            bgcolor: isDark ? DETAIL_PANEL_BG_DARK : 'background.paper',
+            bgcolor: DETAIL_PANEL_BG_DARK,
             gap: 1,
           }}
         >
@@ -2567,7 +2566,7 @@ export default function AdminDataGrid({
               overflowY: 'auto',
               overflowX: 'hidden',
               scrollbarWidth: 'thin',
-              ...(isDark && { bgcolor: DETAIL_DRAWER_BG_DARK }),
+              bgcolor: 'background.paper',
             }}
           >
             {deleteErr && (
@@ -2627,9 +2626,7 @@ export default function AdminDataGrid({
                         }}
                         sx={{
                           p: 1.5,
-                          ...(isDark
-                            ? DETAIL_CARD_SX_DARK
-                            : { bgcolor: 'action.hover', border: '1px solid rgba(0,0,0,0.12)' }),
+                          ...DETAIL_CARD_SX_DARK,
                           borderRadius: 1,
                           display: 'flex',
                           flexDirection: 'column',
@@ -2737,7 +2734,7 @@ export default function AdminDataGrid({
               justifyContent: 'space-between',
               px: 2,
               borderTop: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.12)',
-              bgcolor: isDark ? DETAIL_PANEL_BG_DARK : 'background.paper',
+              bgcolor: DETAIL_PANEL_BG_DARK,
             }}
           >
             <Box>
@@ -2782,18 +2779,6 @@ export default function AdminDataGrid({
               disabled={!canSaveDetail}
               sx={{
                 fontWeight: 600,
-                ...(isDark && {
-                  color: '#060a12',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                  '&:hover': {
-                    background: 'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)',
-                  },
-                  '& .MuiSvgIcon-root': { color: '#060a12' },
-                  '&.Mui-disabled': {
-                    color: 'rgba(6, 10, 18, 0.5)',
-                    background: 'rgba(34, 211, 238, 0.35)',
-                  },
-                }),
               }}
             >
               {saveBusy ? 'Saving…' : 'Save'}
@@ -2933,17 +2918,6 @@ export default function AdminDataGrid({
             disabled={!onCreate || createBusy}
             sx={{
               fontWeight: 600,
-              ...(isDark && {
-                color: '#060a12',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                '&:hover': {
-                  background: 'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)',
-                },
-                '&.Mui-disabled': {
-                  color: 'rgba(6, 10, 18, 0.5)',
-                  background: 'rgba(34, 211, 238, 0.35)',
-                },
-              }),
             }}
           >
             Create
@@ -3029,17 +3003,6 @@ export default function AdminDataGrid({
             disabled={saveBusy}
             sx={{
               fontWeight: 600,
-              ...(isDark && {
-                color: '#060a12',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                '&:hover': {
-                  background: 'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)',
-                },
-                '&.Mui-disabled': {
-                  color: 'rgba(6, 10, 18, 0.5)',
-                  background: 'rgba(34, 211, 238, 0.35)',
-                },
-              }),
             }}
           >
             OK

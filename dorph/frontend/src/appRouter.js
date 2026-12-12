@@ -20,6 +20,7 @@ import BigNotes from './pages/admin/BigNotes';
 import Research from './pages/admin/Research';
 import EmbeddedModule from './pages/admin/EmbeddedModule';
 import DocumentBranding from './DocumentBranding';
+import Documents from './pages/admin/Documents';
 
 function LegacyAdminBaseRedirect() {
   const { pathname, search, hash } = useLocation();
@@ -87,6 +88,7 @@ export const appRoutes = [
           { path: 'story-board', element: <Navigate to={`${ADMIN_BASE_PATH}/timelines`} replace /> },
           { path: 'big-notes', element: <BigNotes /> },
           { path: 'research', element: <Research /> },
+          { path: 'documents', element: <Documents /> },
           { path: 'event-logs', element: <EmbeddedModule id="event-logs" /> },
           { path: 'content-maker', element: <Navigate to={`${ADMIN_BASE_PATH}/contents-data?tab=publish`} replace /> },
           { path: 'project', element: <Navigate to={`${ADMIN_BASE_PATH}/contents-data`} replace /> },
@@ -123,6 +125,7 @@ export const appRoutes = [
             path: 'settings/mailing',
             element: <Navigate to={`${ADMIN_BASE_PATH}/contents-data`} replace />,
           },
+          { path: 'user-settings', element: <Navigate to={`${ADMIN_BASE_PATH}/case-tasks`} replace /> },
           { path: '*', element: <Navigate to={`${ADMIN_BASE_PATH}/contents-data`} replace /> },
             ],
           },

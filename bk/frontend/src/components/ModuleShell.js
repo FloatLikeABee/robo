@@ -20,6 +20,7 @@ const ModuleShell = ({ title, helpText = '', subtitleBar = null, footerInner = n
         overflow: 'hidden',
       }}
     >
+      {(title || helpText) ? (
       <Box
         sx={{
           flexShrink: 0,
@@ -83,6 +84,7 @@ const ModuleShell = ({ title, helpText = '', subtitleBar = null, footerInner = n
           </>
         ) : null}
       </Box>
+      ) : null}
       {subtitleBar ? (
         <Box sx={{ flexShrink: 0, mt: 0.25, mb: 0 }}>{subtitleBar}</Box>
       ) : null}
@@ -93,7 +95,7 @@ const ModuleShell = ({ title, helpText = '', subtitleBar = null, footerInner = n
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          pt: subtitleBar ? 0.75 : 0.5,
+          pt: subtitleBar ? 0.75 : title || helpText ? 0.5 : 0,
         }}
       >
         {children}

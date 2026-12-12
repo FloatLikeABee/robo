@@ -11,8 +11,15 @@ describe('chatTheme', () => {
     expect(localStorage.getItem(CHAT_THEME_KEY)).toBe(CHAT_THEME_DEFAULT);
   });
 
-  test('twilight maps to admin dark mode', () => {
+  test('migrates legacy light to arctic-silver', () => {
+    localStorage.setItem(CHAT_THEME_KEY, 'light');
+    expect(resolveChatTheme()).toBe('arctic-silver');
+    expect(localStorage.getItem(CHAT_THEME_KEY)).toBe('arctic-silver');
+  });
+
+  test('scheme maps to admin mode', () => {
     expect(chatThemeToAdminMode('twilight')).toBe('dark');
+    expect(chatThemeToAdminMode('arctic-silver')).toBe('light');
     expect(chatThemeToAdminMode('light')).toBe('light');
   });
 });

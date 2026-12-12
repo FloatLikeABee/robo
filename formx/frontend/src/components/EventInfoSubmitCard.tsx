@@ -58,7 +58,7 @@ export function EventInfoSubmitCard({
     ? 'flex flex-col flex-1 min-h-0 overflow-hidden'
     : isPublic
       ? 'w-full max-w-2xl rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl shadow-black/40 overflow-hidden'
-      : 'w-full max-w-lg max-h-[min(90dvh,44rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#322a4a] shadow-2xl shadow-slate-900/25 overflow-hidden';
+      : 'w-full max-w-lg max-h-[min(90dvh,44rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#191F28] shadow-2xl shadow-slate-900/25 overflow-hidden';
 
   const headerClass = isPublic
     ? 'px-6 py-4 border-b border-slate-700 bg-slate-800/80'
@@ -162,7 +162,11 @@ export function EventInfoSubmitCard({
           type="button"
           disabled={submitting || Boolean(successMessage)}
           onClick={onSubmit}
-          className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium disabled:opacity-50"
+          className={
+            isPublic
+              ? 'px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium disabled:opacity-50'
+              : 'px-4 py-2 rounded-lg bg-[#65D6C4] hover:bg-[#4fc9b8] text-[#11151B] text-sm font-medium disabled:opacity-50'
+          }
         >
           {submitting ? 'Saving…' : successMessage ? 'Submitted' : 'Save event'}
         </button>

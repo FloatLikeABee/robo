@@ -268,8 +268,8 @@ const FormAnswers = ({ actor }) => {
               placeholder="Filter by user ID"
               style={{
                 padding: '0.5rem 1rem',
-                background: 'var(--chat-msg-bg, #101820)',
-                color: 'var(--chat-text, #ece8f7)',
+                background: 'var(--chat-msg-bg)',
+                color: 'var(--chat-text)',
                 border: '1px solid var(--chat-border, rgba(34, 211, 238, 0.18))',
                 borderRadius: '4px',
                 fontSize: '1rem'
@@ -462,7 +462,7 @@ const FormAnswers = ({ actor }) => {
                 <label>Responses</label>
                 <div className="answers-editor">
                   {selectedFormFields.length === 0 ? (
-                    <p style={{ color: 'var(--chat-text-muted, #8899b0)' }}>Select a sheet template to load fields</p>
+                    <p style={{ color: 'var(--chat-text-muted)' }}>Select a sheet template to load fields</p>
                   ) : (
                     selectedFormFields.map((field, index) => (
                       <div key={index} className="answer-field-item">

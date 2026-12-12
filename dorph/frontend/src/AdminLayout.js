@@ -8,6 +8,8 @@ import {
   Typography,
 } from '@mui/material';
 import { getAdminTheme, setStoredThemeMode } from './theme';
+import { resolveChatTheme } from './lib/chatTheme';
+import { getTheme, resolveThemeId } from './lib/themes/registry';
 import { PlatformUiProvider, usePlatformUi } from './PlatformUiContext';
 import AppDrawer, { DRAWER_WIDTH } from './components/admin/AppDrawer';
 import MenuIcon from '@mui/icons-material/Menu';
@@ -19,15 +21,20 @@ function AdminLayoutInner() {
   const location = useLocation();
   const { labels } = usePlatformUi();
   const t = useT();
-  const themeMode = 'dark';
+  const [themeId, setThemeId] = useState(() => resolveChatTheme());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const theme = useMemo(() => getAdminTheme(themeMode), [themeMode]);
-
-  const isDark = true;
+  const theme = useMemo(() => getAdminTheme(themeId), [themeId]);
+  const scheme = getTheme(themeId).scheme;
 
   useEffect(() => {
-    setStoredThemeMode('dark');
-    document.body.setAttribute('data-theme', themeMode);
+    const fn = (e) => setThemeId(resolveThemeId(e?.detail));
+    window.addEventListener('dorph-chat-theme', fn);
+    return () => window.removeEventListener('dorph-chat-theme', fn);
+  }, []);
+
+  useEffect(() => {
+    setStoredThemeMode(scheme);
+    document.body.setAttribute('data-theme', scheme);
     document.documentElement.classList.add('dorph-data-app');
     document.body.classList.add('dorph-data-app');
     return () => {
@@ -35,7 +42,7 @@ function AdminLayoutInner() {
       document.documentElement.classList.remove('dorph-data-app');
       document.body.classList.remove('dorph-data-app');
     };
-  }, [themeMode]);
+  }, [scheme]);
 
   useEffect(() => {
     void refreshDorphAuthSnapshot();
@@ -88,7 +95,8 @@ function AdminLayoutInner() {
               alignItems: 'center',
               justifyContent: 'space-between',
               bgcolor: 'background.paper',
-              borderBottom: isDark ? '1px solid rgba(255,255,255,0.10)' : '1px solid rgba(0,0,0,0.12)',
+              borderBottom: '1px solid',
+              borderColor: 'divider',
               flexShrink: 0,
               gap: 0.5,
             }}

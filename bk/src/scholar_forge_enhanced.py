@@ -285,13 +285,23 @@ def enhanced_writer_paragraph_prompt(
     cite_density = (
         "aim for 2-4 citations per paragraph for thesis-level writing"
         if is_thesis
-        else "cite key sources appropriately"
+        else "cite the source that the sentence actually depends on, not every clause"
     )
-    para_range = "150–250" if is_thesis else "120–180"
+    para_range = "150–250" if is_thesis else "70–140"
+    voice = (
+        "Write with the rigor expected of a thesis chapter.\n\n"
+        if is_thesis
+        else (
+            "Write this as a magazine essay, not a thesis chapter. "
+            "Vary the rhythm: a long sentence, then a short one. "
+            "When the argument turns, the whole paragraph may be one or two sentences. "
+            "Mark the single sentence that carries the point with **double asterisks**, once. "
+            "Do not bold every sentence.\n\n"
+        )
+    )
 
     return (
-        f"You are an EXPERT ACADEMIC WRITER composing a {doc_type}. "
-        f"Write with the rigor and depth expected of peer-reviewed scholarship.\n\n"
+        f"You are writing a {doc_type}. {voice}"
         f"## Document Plan\n"
         f"{(project.final_plan or project.detailed_prompt)[:12000]}\n\n"
         f"## Current Section ({section_order}): {section_title}\n"
@@ -309,7 +319,7 @@ def enhanced_writer_paragraph_prompt(
         + (f"## Gathered References (use these!)\n{reference_context[:6000]}\n\n" if reference_context else "")
         + (images_catalog if images_catalog else "")
         + f"\n\n## Task\n"
-        f"Write ONLY paragraph {para_idx + 1}. One cohesive scholarly paragraph "
+        f"Write ONLY paragraph {para_idx + 1}. One paragraph "
         f"({para_range} words). "
         f"Do NOT repeat prior paragraphs. "
         f"Include in-text citations in {cite_style} format where you reference sources. "
@@ -341,10 +351,25 @@ def enhanced_reviewer_prompt(
         + " format, relevant sources?\n"
     )
 
-    return (
+    reviewer = (
         "You are the ScholarForge REVIEWER — a strict academic peer reviewer. "
         "Critique this paragraph for scholarly publication quality.\n\n"
-        f"Document type: {_doc_type_value(project)}\n"
+        if is_thesis
+        else (
+            "You are reviewing a long article, not a thesis. "
+            "A single **marked sentence**, a short paragraph, and a spoken cadence are intentional. "
+            "Do not ask the writer to sound like a thesis.\n\n"
+        )
+    )
+    tone = (
+        "3. **Academic tone** — formal register, precise vocabulary, no fluff?\n"
+        if is_thesis
+        else "3. **Voice** — precise article prose, not a monotone abstract?\n"
+    )
+
+    return (
+        reviewer
+        + f"Document type: {_doc_type_value(project)}\n"
         f"Citation style: {cite_style}\n"
         f"Section: {section_title}\n"
         f"Plan excerpt:\n{(project.final_plan or '')[:4000]}\n\n"
@@ -352,8 +377,8 @@ def enhanced_reviewer_prompt(
         "## Evaluation Criteria (score 0-100 each, composite final score)\n"
         "1. **Argument quality** — clear claim, evidence, reasoning?\n"
         + citation_line
-        + "3. **Academic tone** — formal register, precise vocabulary, no fluff?\n"
-        "4. **Coherence** — flows from prior context, transitions smooth?\n"
+        + tone
+        + "4. **Coherence** — flows from prior context, transitions smooth?\n"
         "5. **Evidence density** — claims supported, not asserted?\n"
         "6. **Originality** — synthesis not just summary?\n"
         + thesis_criteria
@@ -608,16 +633,27 @@ def build_polisher_prompt(
         "- Flag any citations without corresponding reference entries\n"
         "- Add '(Author, Year)' placeholders for claims that need citations\n"
         "- Ensure citation density is appropriate for academic work\n\n"
-        "### 3. ACADEMIC LANGUAGE & TONE\n"
-        "- Replace colloquialisms with formal academic equivalents\n"
-        "- Remove hedging where the evidence is strong; add hedging where speculative\n"
+        "### 3. LANGUAGE & TONE\n"
+        + (
+            "- Replace colloquialisms with formal academic equivalents\n"
+            if is_thesis
+            else (
+                "- Keep the article voice. Do not flatten a short paragraph into the one before it.\n"
+                "- Preserve **emphasis** around the sentence that carries the point.\n"
+            )
+        )
+        + "- Remove hedging where the evidence is strong; add hedging where speculative\n"
         "- Eliminate redundant phrases and wordiness\n"
         "- Ensure consistent terminology throughout\n"
         "- Verify key terms are defined on first use\n\n"
         "### 4. FORMATTING & STRUCTURE\n"
         "- Ensure consistent heading hierarchy (# -> ## -> ###)\n"
-        "- Add missing front-matter sections for theses\n"
-        "- Format any tables to be markdown-readable\n"
+        + (
+            "- Add missing front-matter sections for theses\n"
+            if is_thesis
+            else "- Do not add thesis front matter (declaration, chapter numbers, lists of tables).\n"
+        )
+        + "- Format any tables to be markdown-readable\n"
         "- Add figure placement markers where images are referenced\n"
         "- Ensure abstract meets word limit requirements\n\n"
         "### 5. BIBLIOGRAPHY\n"

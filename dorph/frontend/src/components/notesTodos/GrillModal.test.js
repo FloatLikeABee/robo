@@ -196,3 +196,24 @@ test('a failed model call does not insert a draft', async () => {
   });
   expect(applied).toEqual([]);
 });
+
+test('the assist dialog is tall and the page fills it', async () => {
+  const view = mount(
+    <GrillModal kind="note" title="buy milk" description="" onClose={() => {}} onApply={() => {}} />,
+  );
+  await flush();
+  const paper = document.querySelector('.MuiDialog-paper');
+  const frame = document.querySelector('iframe[title="AI assist"]');
+  expect(paper).toBeTruthy();
+  expect(frame).toBeTruthy();
+  const paperCss = window.getComputedStyle(paper);
+  const frameCss = window.getComputedStyle(frame);
+  expect([paperCss.minHeight, paperCss.height].join(' ')).toContain('70vh');
+  expect(frameCss.height).not.toBe('280px');
+  expect(frame.getAttribute('height')).not.toBe('280');
+  const title = document.getElementById('grill-title');
+  expect(title).toBeTruthy();
+  const titleColor = window.getComputedStyle(title).color.replace(/\s/g, '');
+  expect(titleColor).toBe('rgb(232,238,247)');
+  view.cleanup();
+});

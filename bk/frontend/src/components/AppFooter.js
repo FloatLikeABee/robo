@@ -23,7 +23,7 @@ const AppFooter = () => (
       justifyContent: 'center',
     }}
   >
-    DorphTools
+    Assistants
   </Box>
 );
 

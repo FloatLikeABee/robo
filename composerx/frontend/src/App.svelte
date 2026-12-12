@@ -986,9 +986,9 @@
           <svg viewBox="0 0 64 64" class="brand-glyph-svg">
             <defs>
               <linearGradient id="brandGlyphBg" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#a78bfa" />
-                <stop offset="55%" stop-color="#8b5cf6" />
-                <stop offset="100%" stop-color="#7c3aed" />
+                <stop offset="0%" stop-color="#65D6C4" />
+                <stop offset="55%" stop-color="#83B9FF" />
+                <stop offset="100%" stop-color="#55C99A" />
               </linearGradient>
             </defs>
             <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#brandGlyphBg)" />
@@ -1533,14 +1533,14 @@
     color-scheme: dark;
     background:
       radial-gradient(circle at 18% 14%, rgba(139, 92, 246, 0.22), transparent 45%),
-      radial-gradient(circle at 85% 88%, rgba(249, 115, 22, 0.1), transparent 48%),
+      radial-gradient(circle at 85% 88%, rgba(232, 121, 249), 0.1), transparent 48%),
       linear-gradient(165deg, #2c2640 0%, #352e4a 52%, #2c2640 100%);
   }
 
   :global([data-theme='dark']) .tm-login-shell {
     background:
       radial-gradient(circle at 18% 14%, rgba(167, 139, 250, 0.2), transparent 45%),
-      radial-gradient(circle at 85% 78%, rgba(249, 115, 22, 0.1), transparent 50%),
+      radial-gradient(circle at 85% 78%, rgba(232, 121, 249), 0.1), transparent 50%),
       linear-gradient(165deg, #2c2640 0%, #352e4a 55%, #2c2640 100%);
   }
 
@@ -1634,7 +1634,7 @@
   }
 
   .tm-login-input:focus {
-    border-color: #a78bfa;
+    border-color: #65D6C4;
     box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.28);
   }
 
@@ -1645,7 +1645,7 @@
   }
 
   :global([data-theme='dark']) .tm-login-input:focus {
-    border-color: #a78bfa;
+    border-color: #65D6C4;
     box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.28);
   }
 
@@ -1661,7 +1661,7 @@
 
   .tm-login-remember input {
     margin: 0;
-    accent-color: #8b5cf6;
+    accent-color: #65D6C4;
   }
 
   :global([data-theme='dark']) .tm-login-remember {
@@ -1692,14 +1692,14 @@
     font-size: 0.875rem;
     font-weight: 500;
     color: #fff;
-    background: #8b5cf6;
+    background: #65D6C4;
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     transition: background 0.15s ease;
   }
 
   .tm-login-submit:hover:not(:disabled) {
-    background: #7c3aed;
+    background: #8EE0D2;
   }
 
   .tm-login-submit:disabled {
@@ -2590,7 +2590,7 @@
 
   .ai-response-time {
     text-align: right;
-    color: var(--color-accent, #8b5cf6);
+    color: var(--color-accent, #65D6C4);
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;
     opacity: 0.9;

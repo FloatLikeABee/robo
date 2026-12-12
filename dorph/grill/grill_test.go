@@ -72,7 +72,7 @@ func TestPromptsDoNotAskTheModelToAnswer(t *testing.T) {
 	if !strings.Contains(write, "Agents") || !strings.Contains(write, exampleTitle) {
 		t.Fatal("write prompt dropped the interview")
 	}
-	if !strings.Contains(plan, "exactly 3") {
+	if !strings.Contains(plan, "Suggestion:") || !strings.Contains(plan, "Do not answer the question.") {
 		t.Fatal(plan)
 	}
 }
@@ -298,6 +298,162 @@ func TestInterviewSkipFinishAndOwner(t *testing.T) {
 	}
 	if _, err := store.Act(context.Background(), "bea", Input{Action: "finish", ID: started.ID}, complete); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("bea finish = %v", err)
+	}
+}
+
+func TestSuggestiveTurnNamesTheTitle(t *testing.T) {
+	store := NewStore()
+	started, err := store.Act(context.Background(), "ada", Input{Action: "start", Kind: KindNote, Title: "faceless vlog"}, func(context.Context, string) (string, error) {
+		return "Suggestion: Shoot product close-ups and narrate off camera.\nQuestion: Which product should the faceless vlog sell first?", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lowSug := strings.ToLower(started.Suggestion)
+	if started.Suggestion == "" || strings.Contains(lowSug, "great") || strings.Contains(lowSug, "i'm dorph") || strings.Contains(lowSug, "hello") {
+		t.Fatalf("suggestion = %q", started.Suggestion)
+	}
+	if !strings.Contains(strings.ToLower(started.Question), "vlog") || !strings.Contains(started.Question, "?") {
+		t.Fatalf("question = %q", started.Question)
+	}
+	empty, err := store.Act(context.Background(), "ada", Input{Action: "start", Kind: KindNote, Title: "faceless vlog"}, func(context.Context, string) (string, error) {
+		return "Question: What should the faceless vlog show?", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.ToLower(empty.Suggestion), "faceless vlog") {
+		t.Fatalf("fallback suggestion = %q", empty.Suggestion)
+	}
+	if strings.Contains(strings.ToLower(empty.Suggestion), "hello") || strings.Contains(strings.ToLower(empty.Suggestion), "i'm dorph") {
+		t.Fatalf("fallback greeted: %q", empty.Suggestion)
+	}
+}
+
+func TestAnswerAsksForTheNextTurnAndSkipDoesNot(t *testing.T) {
+	store := NewStore()
+	var calls int
+	var prompts []string
+	complete := func(_ context.Context, prompt string) (string, error) {
+		calls++
+		prompts = append(prompts, prompt)
+		if strings.Contains(prompt, "Write the body") {
+			return "A note.", nil
+		}
+		return "Suggestion: Keep the next beat concrete.\nQuestion: What should the agent notebook include?", nil
+	}
+	started, err := store.Act(context.Background(), "ada", Input{Action: "start", Kind: KindNote, Title: exampleTitle}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || started.Planned < 2 {
+		t.Fatalf("start calls=%d planned=%d", calls, started.Planned)
+	}
+	skipped, err := store.Act(context.Background(), "ada", Input{Action: "skip", ID: started.ID}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("skip called the model, calls=%d", calls)
+	}
+	if skipped.Phase != PhaseAsking || !strings.Contains(strings.ToLower(skipped.Question), "agent") && !strings.Contains(strings.ToLower(skipped.Suggestion), "agent") {
+		t.Fatalf("skip view = %+v", skipped)
+	}
+	if len(skipped.Thread) != 1 || !skipped.Thread[0].Skipped || skipped.Thread[0].Question == "" {
+		t.Fatalf("thread = %+v", skipped.Thread)
+	}
+
+	store2 := NewStore()
+	calls = 0
+	prompts = nil
+	started, err = store2.Act(context.Background(), "ada", Input{Action: "start", Kind: KindNote, Title: exampleTitle}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered, err := store2.Act(context.Background(), "ada", Input{Action: "answer", ID: started.ID, Answer: "voiceover"}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("answer calls=%d", calls)
+	}
+	if !strings.Contains(prompts[1], "voiceover") {
+		t.Fatalf("next prompt missed the answer:\n%s", prompts[1])
+	}
+	if len(answered.Thread) != 1 || answered.Thread[0].Answer != "voiceover" || answered.Thread[0].Suggestion == "" {
+		t.Fatalf("thread = %+v", answered.Thread)
+	}
+	if answered.Thread[0].Question == "" || answered.Suggestion == "" {
+		t.Fatalf("second view dropped the first turn or the new suggestion: %+v", answered)
+	}
+}
+
+func TestEnoughBeforeAnAnswerUsesTheSuggestion(t *testing.T) {
+	store := NewStore()
+	var calls int
+	var write string
+	complete := func(_ context.Context, prompt string) (string, error) {
+		calls++
+		if strings.Contains(prompt, "Write the body") {
+			write = prompt
+			return "Shoot product close-ups.\n\nNarrate off camera.", nil
+		}
+		return "Suggestion: Shoot product close-ups and narrate off camera.\nQuestion: Which product should the faceless vlog sell first?", nil
+	}
+	started, err := store.Act(context.Background(), "ada", Input{Action: "start", Kind: KindNote, Title: "faceless vlog"}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished, err := store.Act(context.Background(), "ada", Input{Action: "finish", ID: started.ID}, complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d, want 2", calls)
+	}
+	if !strings.Contains(write, "Shoot product close-ups and narrate off camera.") {
+		t.Fatalf("write prompt missed the suggestion:\n%s", write)
+	}
+	if finished.Phase != PhaseReview || strings.Contains(finished.Draft, "$30,000") {
+		t.Fatalf("finish = %+v", finished)
+	}
+}
+
+func TestAppHTMLRendersTheThread(t *testing.T) {
+	if !strings.Contains(AppHTML, "data.thread") {
+		t.Fatal("page does not render the thread")
+	}
+	if strings.Contains(AppHTML, `"Question " + data.asked`) {
+		t.Fatal("page still paints only the question counter")
+	}
+	for _, label := range []string{"Skip", "Enough", "Next"} {
+		if !strings.Contains(AppHTML, label) {
+			t.Fatalf("missing %s", label)
+		}
+	}
+	if !strings.Contains(AppHTML, "overflow: auto") {
+		t.Fatal("thread does not scroll inside the page")
+	}
+}
+
+func TestAppHTMLComposerFillsThePage(t *testing.T) {
+	if !strings.Contains(AppHTML, "resize: none") {
+		t.Fatal("answer box is still resizable")
+	}
+	if !strings.Contains(AppHTML, ".composer .row { margin-top: 16px; }") {
+		t.Fatal("buttons are not spaced below the answer box")
+	}
+	if !strings.Contains(AppHTML, ".thread { flex: 1; min-height: 0; overflow: auto;") {
+		t.Fatal("thread does not fill and scroll")
+	}
+	if strings.Contains(AppHTML, "radial-gradient") || strings.Contains(AppHTML, "#a78bfa") || strings.Contains(AppHTML, "#34d399") {
+		t.Fatal("page still uses a second accent or a gradient")
+	}
+	if !strings.Contains(AppHTML, "function hidePageTitle") || !strings.Contains(AppHTML, "heading.hidden = true") {
+		t.Fatal("SPA path does not hide the page heading")
+	}
+	if strings.Contains(AppHTML, "text-transform: uppercase") {
+		t.Fatal("turn label is still uppercase")
 	}
 }
 

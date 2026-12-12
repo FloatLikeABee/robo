@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/formsx/backend/internal/config"
@@ -63,7 +64,7 @@ func TestDorphBearerAllowsProtectedRoute(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/auth/user":
-			_, _ = w.Write([]byte(`{"user":{"roles":["admin"]}}`))
+			_, _ = w.Write([]byte(`{"user":{"id":"u1","roles":["admin"]}}`))
 		case "/api/auth/permissions":
 			_, _ = w.Write([]byte(`{"permissions":[]}`))
 		default:
@@ -81,7 +82,8 @@ func TestDorphBearerAllowsProtectedRoute(t *testing.T) {
 	})
 	api.Use(requireWorkspaceAccess())
 	api.GET("/events-info", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"ok": true})
+		id, _ := c.Get("auth_user_id")
+		c.JSON(http.StatusOK, gin.H{"ok": true, "user_id": id})
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/events-info", nil)
@@ -91,5 +93,8 @@ func TestDorphBearerAllowsProtectedRoute(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("validated bearer status %d, body %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"user_id":"u1"`) {
+		t.Fatalf("expected stashed Dorph user id, got %s", w.Body.String())
 	}
 }

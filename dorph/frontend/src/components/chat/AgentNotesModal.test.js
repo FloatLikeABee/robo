@@ -111,12 +111,26 @@ test('signed-in list shows title time and status, and detail shows the body', as
   expect(document.body.textContent).toMatch(/2026/);
   expect(document.body.textContent).toContain('Open');
   expect(document.body.textContent).toContain('Done');
+  const cards = [...document.querySelectorAll('.agent-notes-row')];
+  expect(cards).toHaveLength(2);
+  expect(cards[0].getAttribute('data-tone')).toMatch(/^[0-7]$/);
+  expect(cards[0].getAttribute('data-tone')).not.toBe(cards[1].getAttribute('data-tone'));
   expect(document.body.textContent).not.toContain('dock 4 is clear');
-  const row = [...document.querySelectorAll('button')].find((el) => el.textContent.includes('Shift report'));
+  act(() => {
+    cards[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  expect(document.body.textContent).toContain('dock 4 is clear');
+  expect(document.querySelector('.agent-notes-notebook')).toBeTruthy();
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  expect(document.querySelector('.agent-notes-notebook')).toBeNull();
+  expect(document.querySelector('[aria-label="Close agent notes"]')).toBeTruthy();
+  const row = [...document.querySelectorAll('.agent-notes-row')].find((el) => el.textContent.includes('Closed'));
   act(() => {
     row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
-  expect(document.body.textContent).toContain('dock 4 is clear');
+  expect(document.body.textContent).toContain('done');
   expect(document.body.textContent).toContain('source: dorph-mcp');
   view.cleanup();
 });
@@ -137,6 +151,7 @@ test('a failed load shows the error and no note rows', async () => {
   expect(document.body.textContent).toContain('session does not map to one notes user');
   expect(document.body.textContent).not.toContain('Shift report');
   expect(document.querySelectorAll('.agent-notes-row')).toHaveLength(0);
+  expect(document.querySelectorAll('.agent-notes-row[data-tone]')).toHaveLength(0);
   view.cleanup();
 });
 

@@ -33,6 +33,10 @@ test('phone composer clears side safe areas and uses 44px controls', () => {
   expect(phone).toMatch(/\.chat-icon-button--input[\s\S]*?min-height:\s*44px/);
   expect(phone).toMatch(/\.clear-input-button[\s\S]*?min-height:\s*44px/);
   expect(phone).toMatch(/\.send-button[\s\S]*?min-height:\s*44px/);
+  expect(phone).toMatch(/\.wait-cover[\s\S]*?max-width:\s*100%/);
+  expect(phone).toMatch(/\.wait-cover[\s\S]*?overflow-x:\s*clip/);
+  expect(phone).toMatch(/\.wait-action[\s\S]*?min-width:\s*44px/);
+  expect(phone).toMatch(/\.wait-action[\s\S]*?min-height:\s*44px/);
 });
 
 test('closed phone workspace does not keep a bottom band', () => {

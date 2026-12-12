@@ -98,14 +98,18 @@ func titlePartCount(title string) int {
 	return parts
 }
 
-// PlanPrompt asks for exactly n questions. It does not ask the model to answer the user.
+// PlanPrompt asks for the first suggestion and one question. It does not ask the model to answer the user.
 func PlanPrompt(kind, title, description string, n int) string {
-	if n < 1 {
-		n = 1
-	}
-	if n > MaxQuestions {
-		n = MaxQuestions
-	}
+	n = clampCount(n)
+	return turnPrompt(kind, title, description, n, nil)
+}
+
+// NextTurnPrompt asks for the next suggestion and one question after an answer.
+func NextTurnPrompt(kind, title, description string, turns []Turn) string {
+	return turnPrompt(kind, title, description, 0, turns)
+}
+
+func turnPrompt(kind, title, description string, remaining int, turns []Turn) string {
 	label := strings.ReplaceAll(kind, "_", " ")
 	if label == "" {
 		label = "note"
@@ -116,7 +120,47 @@ func PlanPrompt(kind, title, description string, n int) string {
 	} else {
 		ctx = clipRunes(ctx, promptContextRunes)
 	}
-	return "You are preparing an interview before writing a " + label + ".\nTitle:\n" + title + "\n\nContext:\n" + ctx + "\n\nWrite exactly " + itoa(n) + " questions about that title.\nRules:\n- One question per line.\n- Each line is only the question and ends with ?\n- Stay on the title. Use words from the title.\n- No greeting. No numbering. No answers.\n"
+	var b strings.Builder
+	b.WriteString("You are helping write a ")
+	b.WriteString(label)
+	b.WriteString(".\nTitle:\n")
+	b.WriteString(title)
+	b.WriteString("\n\nContext:\n")
+	b.WriteString(ctx)
+	b.WriteString("\n")
+	if len(turns) > 0 {
+		b.WriteString("\nSo far:\n")
+		for _, turn := range turns {
+			if strings.TrimSpace(turn.Suggestion) != "" {
+				b.WriteString("Suggestion: ")
+				b.WriteString(turn.Suggestion)
+				b.WriteString("\n")
+			}
+			if strings.TrimSpace(turn.Question) != "" {
+				b.WriteString("Question: ")
+				b.WriteString(turn.Question)
+				b.WriteString("\n")
+			}
+			if turn.Skipped || strings.TrimSpace(turn.Answer) == "" {
+				b.WriteString("Answer: (none)\n")
+				continue
+			}
+			b.WriteString("Answer: ")
+			b.WriteString(turn.Answer)
+			b.WriteString("\n")
+		}
+	}
+	if remaining > 1 {
+		b.WriteString("\nThis interview may continue for up to ")
+		b.WriteString(itoa(remaining))
+		b.WriteString(" turns. Write only the next turn.\n")
+	} else {
+		b.WriteString("\nWrite only the next turn.\n")
+	}
+	b.WriteString("Suggestion: one or two sentences the note could use. No greeting.\n")
+	b.WriteString("Question: one question that uses words from the title and ends with ?\n")
+	b.WriteString("Do not answer the question.\n")
+	return b.String()
 }
 
 // WritePrompt asks for the body only.
@@ -142,6 +186,21 @@ func WritePrompt(s Session) string {
 	} else {
 		b.WriteString(clipRunes(s.Description, promptContextRunes))
 		b.WriteString("\n")
+	}
+	b.WriteString("\nSuggestions:\n")
+	anySuggestion := false
+	for _, turn := range s.Turns {
+		sug := strings.TrimSpace(turn.Suggestion)
+		if sug == "" {
+			continue
+		}
+		anySuggestion = true
+		b.WriteString("- ")
+		b.WriteString(sug)
+		b.WriteString("\n")
+	}
+	if !anySuggestion {
+		b.WriteString("(none)\n")
 	}
 	b.WriteString("\nInterview:\n")
 	anyAnswer := false
@@ -179,7 +238,7 @@ func WritePrompt(s Session) string {
 		b.WriteString("- Plain structured markdown: ## headings and bullets. No colour codes. No tables of hex.\n")
 	}
 	b.WriteString("- Do not write a letter. No Dear, no Best regards, no [Your Name].\n")
-	b.WriteString("- Use only the interview answers. Keep the user's units and currency.\n")
+	b.WriteString("- Use only the title, the context, the suggestions, and the interview answers. Keep the user's units and currency.\n")
 	b.WriteString("- Do not invent dates or places.\n")
 	return b.String() + "\nFormat (wins): Output only the body as plain markdown. Keep units and currency. Do not invent dates or places. No colour codes, no HTML.\n"
 }
@@ -245,6 +304,83 @@ func FallbackQuestions(kind, title string, n int) []string {
 		}
 	}
 	return append([]string(nil), bank[:n]...)
+}
+
+// FallbackSuggestion is one sentence that names the title and is not a greeting.
+func FallbackSuggestion(title string) string {
+	shown := clipRunes(strings.TrimSpace(title), 120)
+	if shown == "" {
+		shown = "this item"
+	}
+	return "Start with the outcome you want from " + shown + "."
+}
+
+// ParseTurn reads one suggestion and one question. A greeting or a missing
+// suggestion becomes FallbackSuggestion. A missing or off-topic question
+// becomes the first fallback question.
+func ParseTurn(raw, kind, title string) (suggestion, question string) {
+	suggestion, question = splitTurn(raw)
+	if isGreeting(suggestion) {
+		suggestion = ""
+	}
+	if strings.TrimSpace(suggestion) == "" {
+		suggestion = FallbackSuggestion(title)
+	}
+	q := cleanQuestion(question)
+	tokens := titleTokens(title)
+	titleLower := strings.ToLower(strings.TrimSpace(title))
+	if q == "" || isGreeting(q) || (len(tokens) > 0 && !questionOnTitle(q, tokens, titleLower)) {
+		q = FallbackQuestions(kind, title, 1)[0]
+	}
+	return suggestion, q
+}
+
+func splitTurn(raw string) (suggestion, question string) {
+	var sugLines, qLines []string
+	mode := ""
+	for _, line := range strings.Split(raw, "\n") {
+		trim := strings.TrimSpace(line)
+		if trim == "" {
+			continue
+		}
+		low := strings.ToLower(trim)
+		switch {
+		case strings.HasPrefix(low, "suggestion:"):
+			mode = "s"
+			trim = strings.TrimSpace(trim[len("suggestion:"):])
+		case strings.HasPrefix(low, "question:"):
+			mode = "q"
+			trim = strings.TrimSpace(trim[len("question:"):])
+		}
+		if trim == "" {
+			continue
+		}
+		switch mode {
+		case "s":
+			sugLines = append(sugLines, trim)
+		case "q":
+			qLines = append(qLines, trim)
+		default:
+			if strings.Contains(trim, "?") {
+				qLines = append(qLines, trim)
+			} else {
+				sugLines = append(sugLines, trim)
+			}
+		}
+	}
+	return strings.Join(sugLines, " "), strings.Join(qLines, " ")
+}
+
+func isGreeting(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	if chattyDraft.MatchString(s) {
+		return true
+	}
+	low := strings.ToLower(s)
+	return strings.HasPrefix(low, "hello") || strings.HasPrefix(low, "hi ") || strings.HasPrefix(low, "hey ")
 }
 
 // IsStopPhrase reports whether the whole answer asks to write now.
@@ -342,6 +478,8 @@ func interviewFacts(s Session) string {
 	b.WriteString(s.Description)
 	for _, turn := range s.Turns {
 		b.WriteByte('\n')
+		b.WriteString(turn.Suggestion)
+		b.WriteByte('\n')
 		b.WriteString(turn.Answer)
 	}
 	return b.String()
@@ -417,6 +555,10 @@ func DraftFromFacts(sess Session) string {
 		b.WriteString(clipRunes(desc, factsContextRunes))
 	}
 	for _, turn := range sess.Turns {
+		if sug := strings.TrimSpace(turn.Suggestion); sug != "" {
+			b.WriteString("\n\n")
+			b.WriteString(sug)
+		}
 		if turn.Skipped {
 			continue
 		}

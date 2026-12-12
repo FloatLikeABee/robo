@@ -16,6 +16,7 @@ type Handler struct {
 	RuleRepo              *mysql.RuleRepo
 	ResponseRepo          *mongo.ResponseRepo
 	EventInfoRepo         *mongo.EventInfoRepo
+	NotebookRepo          *mongo.NotebookRepo
 	AIDocRepo             *mongo.AIDocumentRepo
 	SurveyBotTemplateRepo *mongo.SurveyBotTemplateRepo
 	SurveyBotResultRepo   *mongo.SurveyBotResultRepo
@@ -30,6 +31,7 @@ func New(
 	ruleRepo *mysql.RuleRepo,
 	responseRepo *mongo.ResponseRepo,
 	eventInfoRepo *mongo.EventInfoRepo,
+	notebookRepo *mongo.NotebookRepo,
 	aiDocRepo *mongo.AIDocumentRepo,
 	surveyBotTemplateRepo *mongo.SurveyBotTemplateRepo,
 	surveyBotResultRepo *mongo.SurveyBotResultRepo,
@@ -43,6 +45,7 @@ func New(
 		RuleRepo:              ruleRepo,
 		ResponseRepo:          responseRepo,
 		EventInfoRepo:         eventInfoRepo,
+		NotebookRepo:          notebookRepo,
 		AIDocRepo:             aiDocRepo,
 		SurveyBotTemplateRepo: surveyBotTemplateRepo,
 		SurveyBotResultRepo:   surveyBotResultRepo,
@@ -103,6 +106,22 @@ func (h *Handler) Register(r *gin.RouterGroup) {
 	protected.GET("/events-info/:id/ai-context", h.GetEventInfoAIContext)
 	protected.GET("/events-info/:id", h.GetEventInfo)
 	protected.DELETE("/events-info/:id", h.DeleteEventInfo)
+	// Study Notebook (personal Badger records; owner from Dorph user id)
+	protected.GET("/reading-annotations", h.GetReadingAnnotations)
+	protected.PUT("/reading-annotations", h.PutReadingAnnotations)
+	protected.GET("/study-notebooks", h.ListStudyNotebooks)
+	protected.POST("/study-notebooks", h.CreateStudyNotebook)
+	protected.GET("/study-notebooks/notes/:id", h.GetStudyNote)
+	protected.PATCH("/study-notebooks/notes/:id", h.PatchStudyNote)
+	protected.DELETE("/study-notebooks/notes/:id", h.DeleteStudyNote)
+	protected.GET("/study-notebooks/notes/:id/thread", h.GetStudyNoteThread)
+	protected.POST("/study-notebooks/notes/:id/assist", h.AssistStudyNote)
+	protected.POST("/study-notebooks/notes/:id/research", h.ResearchStudyNote)
+	protected.GET("/study-notebooks/:id/notes", h.ListStudyNotes)
+	protected.POST("/study-notebooks/:id/notes", h.CreateStudyNote)
+	protected.GET("/study-notebooks/:id", h.GetStudyNotebook)
+	protected.PATCH("/study-notebooks/:id", h.PatchStudyNotebook)
+	protected.DELETE("/study-notebooks/:id", h.DeleteStudyNotebook)
 	// Pages
 	protected.GET("/forms/:id/pages", h.ListPages)
 	protected.POST("/forms/:id/pages", h.CreatePage)

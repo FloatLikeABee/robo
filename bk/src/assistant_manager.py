@@ -123,18 +123,29 @@ class AssistantManager:
         self, provider_override: Optional[LLMProviderType], model_override: Optional[str]
     ):
         """Resolve provider enum, API key, and model name with sensible defaults."""
+        from .dorph_provider import resolve_dorph_llm
+
+        dorph = resolve_dorph_llm()
         provider_str = (
-            provider_override.value if provider_override else settings.default_llm_provider
+            dorph["bk_provider"]
+            if dorph
+            else provider_override.value
+            if provider_override
+            else settings.default_llm_provider
         )
+        if dorph and dorph.get("model"):
+            model_override = dorph["model"]
 
         if provider_str == "gemini":
             provider = LLMProviderType.GEMINI
-            api_key = settings.gemini_api_key
+            api_key = (dorph or {}).get("api_key") or settings.gemini_api_key
             model_name = model_override or settings.gemini_default_model
         elif provider_str == "qwen":
             provider = LLMProviderType.QWEN
-            api_key = settings.qwen_api_key
+            api_key = (dorph or {}).get("api_key") or settings.qwen_api_key
             model_name = model_override or settings.qwen_default_model
+            if dorph and dorph.get("base_url"):
+                settings.qwen_base_url = dorph["base_url"]
         elif provider_str == "mistral":
             provider = LLMProviderType.MISTRAL
             api_key = settings.mistral_api_key
@@ -150,7 +161,8 @@ class AssistantManager:
             api_key = settings.gemini_api_key
             model_name = model_override or settings.gemini_default_model
 
-        return provider, api_key, model_name
+        base_url = (dorph or {}).get("base_url") or ""
+        return provider, api_key, model_name, base_url
 
     def _normalize_prompt_and_description(
         self,
@@ -160,17 +172,19 @@ class AssistantManager:
         model_override: Optional[str],
     ) -> Dict[str, str]:
         """Use LLM to clean up system prompt and ensure we have a solid description."""
-        provider, api_key, model_name = self._default_provider_and_model(
+        provider, api_key, model_name, base_url = self._default_provider_and_model(
             provider_override, model_override
         )
 
         try:
+            caller_kwargs = {"temperature": 0.3, "max_tokens": 1024}
+            if base_url:
+                caller_kwargs["base_url"] = base_url
             llm_caller = LLMFactory.create_caller(
                 provider=LLMProvider(provider.value),
                 api_key=api_key,
                 model=model_name,
-                temperature=0.3,
-                max_tokens=1024,
+                **caller_kwargs,
             )
         except Exception as e:
             self.logger.warning(
@@ -316,7 +330,7 @@ class AssistantManager:
         system_prompt = normalized["system_prompt"]
         final_description = normalized["description"]
 
-        provider, _, resolved_model_name = self._default_provider_and_model(
+        provider, _, resolved_model_name, _base = self._default_provider_and_model(
             req.llm_provider, req.model_name
         )
 
@@ -387,7 +401,7 @@ class AssistantManager:
         system_prompt = normalized["system_prompt"]
         final_description = normalized["description"]
 
-        provider, _, resolved_model_name = self._default_provider_and_model(
+        provider, _, resolved_model_name, _base = self._default_provider_and_model(
             req.llm_provider or existing.llm_provider, req.model_name or existing.model_name
         )
 
@@ -547,7 +561,7 @@ class AssistantManager:
         if agent_id and self.agent_manager.get_agent(agent_id):
             return agent_id
 
-        provider, _, model_name = self._default_provider_and_model(
+        provider, _, model_name, _base = self._default_provider_and_model(
             profile.llm_provider, profile.model_name
         )
         agent_config = self._build_agent_config(

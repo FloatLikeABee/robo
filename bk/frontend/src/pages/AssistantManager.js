@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Button,
@@ -16,9 +16,7 @@ import {
   MenuItem,
   CircularProgress,
   Chip,
-  Link,
   Tooltip,
-  Stack,
   Snackbar,
   Alert,
 } from '@mui/material';
@@ -28,8 +26,8 @@ import {
   Add as AddIcon,
   SmartToy as AssistantIcon,
 } from '@mui/icons-material';
-import { Link as RouterLink } from 'react-router-dom';
 import ModuleShell from '../components/ModuleShell';
+import ScopedChatModal from '../components/ScopedChatModal';
 import api from '../services/api';
 import {
   APPLIED_ASSISTANT_MSG,
@@ -38,6 +36,7 @@ import {
   subscribeAppliedAssistantChannel,
 } from '../lib/appliedAssistantChannel';
 import { useConfirm } from '../components/ConfirmDialog';
+import { CARD_HEIGHT, CARD_WIDTH, filterRecords, namedRecords, pageSizeForRegion, pageWindow } from '../lib/cardPage';
 
 const EMPTY_FORM = {
   name: '',
@@ -54,15 +53,20 @@ const providerLabel = (p) => {
   return v.charAt(0).toUpperCase() + v.slice(1);
 };
 
-const AssistantManager = () => {
+const AssistantManager = ({ embedded = false }) => {
   const { confirm } = useConfirm();
   const [assistants, setAssistants] = useState([]);
+  const [assistantQuery, setAssistantQuery] = useState('');
+  const [assistantPage, setAssistantPage] = useState(0);
+  const [assistantPageSize, setAssistantPageSize] = useState(8);
+  const assistantGridRef = useRef(null);
   const [collections, setCollections] = useState([]);
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [appliedAssistant, setAppliedAssistant] = useState(null);
+  const [chatAssistant, setChatAssistant] = useState(null);
   const [toast, setToast] = useState('');
 
   const fetchAssistants = async () => {
@@ -159,16 +163,42 @@ const AssistantManager = () => {
     }
   };
 
+  useEffect(() => {
+    const el = assistantGridRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setAssistantPageSize(pageSizeForRegion(rect.width, Math.max(rect.height, CARD_HEIGHT), CARD_WIDTH, CARD_HEIGHT));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, assistants.length]);
+
+  const visibleAssistants = filterRecords(
+    namedRecords(assistants, (row) => row.name),
+    assistantQuery,
+    (row) => row.name,
+  );
+  const assistantWindow = pageWindow(visibleAssistants, assistantPage, assistantPageSize);
+
   return (
-    <ModuleShell
-      title="Assistants"
-      helpText="Each assistant has a system prompt and can use one or more RAG collections. Choose an assistant from the Dorph AI composer. Collect RAG data under RAG (file upload or API request)."
-    >
-      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexShrink: 0 }}>
-          <Button component={RouterLink} to="/rag" variant="outlined">
-            Manage RAG
-          </Button>
+    <ModuleShell title={embedded ? '' : 'Assistants'} helpText="">
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, flexShrink: 0 }}>Assistants</Typography>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Search assistants"
+            value={assistantQuery}
+            onChange={(e) => {
+              setAssistantQuery(e.target.value);
+              setAssistantPage(0);
+            }}
+            inputProps={{ 'aria-label': 'Search assistants' }}
+          />
           <Button
             variant="contained"
             startIcon={<AddIcon />}
@@ -178,74 +208,59 @@ const AssistantManager = () => {
               setDialogOpen(true);
               void fetchCollections();
             }}
+            sx={{ height: 36, px: 2, flexShrink: 0, whiteSpace: 'nowrap' }}
           >
             New Assistant
           </Button>
         </Box>
 
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', pr: 0.5 }}>
+        <Box ref={assistantGridRef} sx={{ flex: 1, minHeight: 160, overflow: 'auto', pr: 0.5 }}>
           {loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
               <CircularProgress size={32} />
             </Box>
-          ) : assistants.length === 0 ? (
-            <Paper
-              sx={{
-                p: 5,
-                textAlign: 'center',
-                border: '1px dashed',
-                borderColor: 'rgba(56, 189, 248, 0.28)',
-                background:
-                  'linear-gradient(160deg, rgba(10,15,26,0.9) 0%, rgba(26,45,74,0.35) 100%)',
-              }}
-            >
-              <AssistantIcon sx={{ fontSize: 48, color: 'primary.light', mb: 1, opacity: 0.85 }} />
-              <Typography variant="h6" sx={{ mb: 0.5 }}>
-                No assistants yet
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Create an assistant with a system prompt and optional RAG collections.
-              </Typography>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(EMPTY_FORM);
-                  setDialogOpen(true);
-                  void fetchCollections();
-                }}
-              >
-                New Assistant
-              </Button>
-            </Paper>
+          ) : visibleAssistants.length === 0 ? (
+            <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+              {assistantQuery.trim() ? 'No assistants match.' : 'No assistants yet.'}
+            </Typography>
           ) : (
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  sm: 'repeat(2, minmax(0, 1fr))',
-                  lg: 'repeat(3, minmax(0, 1fr))',
-                },
-                gap: 2,
+                gridTemplateColumns: `repeat(auto-fill, ${CARD_WIDTH}px)`,
+                gap: 1,
                 pb: 1,
+                justifyContent: 'start',
               }}
             >
-              {assistants.map((a) => {
+              {assistantWindow.items.map((a) => {
                 const rags = Array.isArray(a.rag_collections) ? a.rag_collections : [];
                 const isApplied = appliedAssistant && String(appliedAssistant.id) === String(a.id);
                 return (
                   <Paper
                     key={a.id}
                     elevation={0}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setChatAssistant(a)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setChatAssistant(a);
+                      }
+                    }}
+                    aria-label={`Chat with ${a.name}`}
                     sx={{
                       position: 'relative',
+                      cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 1.25,
-                      p: 2.25,
-                      minHeight: 188,
+                      gap: 0.5,
+                      p: 1.25,
+                      pb: 4.75,
+                      width: CARD_WIDTH,
+                      height: CARD_HEIGHT,
+                      flexShrink: 0,
                       borderRadius: 2.5,
                       overflow: 'hidden',
                       border: '1px solid',
@@ -265,114 +280,63 @@ const AssistantManager = () => {
                         left: 0,
                         right: 0,
                         height: 3,
-                        background: 'linear-gradient(90deg, #0ea5e9, #3b82f6, #38bdf8)',
+                        background: '#65D6C4',
                       },
                     }}
                   >
-                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25 }}>
-                      <Box
-                        sx={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 1.5,
-                          flexShrink: 0,
-                          display: 'grid',
-                          placeItems: 'center',
-                          background: 'rgba(56, 189, 248, 0.12)',
-                          border: '1px solid rgba(56, 189, 248, 0.28)',
-                          color: '#38bdf8',
-                        }}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                      <AssistantIcon sx={{ fontSize: 18, color: '#65D6C4', flexShrink: 0 }} />
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        title={a.name}
                       >
-                        <AssistantIcon fontSize="small" />
-                      </Box>
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography
-                          variant="subtitle1"
-                          sx={{
-                            fontWeight: 700,
-                            lineHeight: 1.25,
-                            letterSpacing: '0.01em',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={a.name}
-                        >
-                          {a.name}
-                        </Typography>
-                        <Stack direction="row" spacing={0.75} sx={{ mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
-                          <Chip
-                            size="small"
-                            label={providerLabel(a.llm_provider)}
-                            sx={{
-                              height: 22,
-                              bgcolor: 'rgba(59, 130, 246, 0.16)',
-                              color: '#93c5fd',
-                              border: '1px solid rgba(59, 130, 246, 0.35)',
-                            }}
-                          />
-                          {a.model_name ? (
-                            <Chip
-                              size="small"
-                              label={a.model_name}
-                              variant="outlined"
-                              sx={{ height: 22, borderColor: 'rgba(148, 163, 184, 0.35)', color: 'text.secondary' }}
-                            />
-                          ) : null}
-                        </Stack>
-                      </Box>
+                        {a.name}
+                      </Typography>
                     </Box>
-
                     <Typography
-                      variant="body2"
+                      variant="caption"
+                      sx={{ color: '#93c5fd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      title={[providerLabel(a.llm_provider), a.model_name].filter(Boolean).join(' · ')}
+                    >
+                      {[providerLabel(a.llm_provider), a.model_name].filter(Boolean).join(' · ')}
+                    </Typography>
+                    <Typography
+                      variant="caption"
                       color="text.secondary"
                       sx={{
-                        flex: 1,
                         display: '-webkit-box',
-                        WebkitLineClamp: 3,
+                        WebkitLineClamp: 2,
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
-                        lineHeight: 1.45,
-                        minHeight: '4.35em',
+                        lineHeight: 1.4,
                       }}
                     >
                       {a.description?.trim() || 'No description'}
                     </Typography>
-
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, minHeight: 24 }}>
-                      {rags.length === 0 ? (
-                        <Typography variant="caption" color="text.secondary">
-                          No RAG collections
-                        </Typography>
-                      ) : (
-                        rags.slice(0, 4).map((name) => (
-                          <Chip
-                            key={name}
-                            label={name}
-                            size="small"
-                            sx={{
-                              height: 22,
-                              maxWidth: 140,
-                              bgcolor: 'rgba(14, 165, 233, 0.1)',
-                              border: '1px solid rgba(14, 165, 233, 0.28)',
-                              color: '#7dd3fc',
-                              '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
-                            }}
-                          />
-                        ))
-                      )}
-                      {rags.length > 4 ? (
-                        <Chip size="small" label={`+${rags.length - 4}`} sx={{ height: 22 }} />
-                      ) : null}
-                    </Box>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ mt: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: 0.8 }}
+                      title={rags.join(', ')}
+                    >
+                      {rags.length === 0 ? 'No RAG' : `RAG: ${rags.join(', ')}`}
+                    </Typography>
 
                     <Box
+                      onClick={(e) => e.stopPropagation()}
                       sx={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
                         display: 'flex',
                         justifyContent: 'flex-end',
                         gap: 0.5,
-                        pt: 0.5,
+                        px: 0.5,
+                        py: 0.25,
                         borderTop: '1px solid rgba(148, 163, 184, 0.12)',
+                        bgcolor: 'rgba(6,10,18,0.92)',
                       }}
                     >
                       <Tooltip title="Edit">
@@ -391,6 +355,11 @@ const AssistantManager = () => {
               })}
             </Box>
           )}
+        </Box>
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+          <Button size="small" disabled={assistantWindow.page === 0} onClick={() => setAssistantPage(assistantWindow.page - 1)}>Previous</Button>
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{assistantWindow.page + 1} / {assistantWindow.pages}</Typography>
+          <Button size="small" disabled={assistantWindow.page >= assistantWindow.pages - 1} onClick={() => setAssistantPage(assistantWindow.page + 1)}>Next</Button>
         </Box>
       </Box>
 
@@ -416,25 +385,6 @@ const AssistantManager = () => {
               onChange={(e) => setForm({ ...form, system_prompt: e.target.value })}
               multiline
               rows={6}
-              fullWidth
-            />
-            <FormControl fullWidth>
-              <InputLabel>Provider</InputLabel>
-              <Select
-                value={form.llm_provider}
-                label="Provider"
-                onChange={(e) => setForm({ ...form, llm_provider: e.target.value })}
-              >
-                <MenuItem value="gemini">Gemini</MenuItem>
-                <MenuItem value="qwen">Qwen</MenuItem>
-                <MenuItem value="mistral">Mistral</MenuItem>
-                <MenuItem value="groq">Groq</MenuItem>
-              </Select>
-            </FormControl>
-            <TextField
-              label="Model name (optional)"
-              value={form.model_name}
-              onChange={(e) => setForm({ ...form, model_name: e.target.value })}
               fullWidth
             />
             <FormControl fullWidth>
@@ -464,18 +414,6 @@ const AssistantManager = () => {
                 })}
               </Select>
             </FormControl>
-            <Typography variant="caption" color="text.secondary">
-              Select one or more RAG collections. Add collections in{' '}
-              <Link component={RouterLink} to="/rag" underline="hover">
-                RAG
-              </Link>{' '}
-              via file upload or API request.
-            </Typography>
-            {collections.length === 0 ? (
-              <Typography variant="body2" color="warning.main">
-                No RAG collections yet. Open RAG to upload files or pull content from an API request.
-              </Typography>
-            ) : null}
           </Box>
         </DialogContent>
         <DialogActions>
@@ -485,6 +423,21 @@ const AssistantManager = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ScopedChatModal
+        open={Boolean(chatAssistant)}
+        onClose={() => setChatAssistant(null)}
+        title={chatAssistant?.name || ''}
+        subtitle={chatAssistant ? [
+          [providerLabel(chatAssistant.llm_provider), chatAssistant.model_name].filter(Boolean).join(' · '),
+          (chatAssistant.rag_collections || []).length ? `RAG: ${chatAssistant.rag_collections.join(', ')}` : null,
+        ].filter(Boolean).join('   ·   ') : ''}
+        placeholder="Ask this assistant…"
+        onSend={async (q) => {
+          const res = await api.runAssistant(chatAssistant.id, q);
+          return res?.response || '';
+        }}
+      />
 
       <Snackbar
         open={Boolean(toast)}

@@ -10,6 +10,16 @@ test('session rail keeps the provider settings control at the bottom', () => {
   expect(aside.indexOf('sidebar-split-top')).toBeLessThan(aside.indexOf('sidebar-provider-settings'));
 });
 
+test('session rail stacks settings under a divider and hides the session scroller', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../App.css'), 'utf8');
+  const cluster = css.slice(css.indexOf('.sidebar-settings-cluster {'));
+  expect(cluster.slice(0, 280)).toMatch(/flex-direction:\s*column/);
+  expect(cluster.slice(0, 280)).toMatch(/border-top:\s*1px solid var\(--chat-border\)/);
+  const sessions = css.slice(css.indexOf('.sidebar-sessions {'));
+  expect(sessions.slice(0, 220)).toMatch(/scrollbar-width:\s*none/);
+  expect(css).toMatch(/\.sidebar-sessions::-webkit-scrollbar/);
+});
+
 test('Ollama can be saved without a key', () => {
   const providers = [
     { id: 'openai', requires_key: true },

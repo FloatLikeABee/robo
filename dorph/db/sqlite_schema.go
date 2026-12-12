@@ -311,10 +311,18 @@ func ensureTranSQLiteSchema(db *sql.DB) error {
 			has_paste INTEGER NOT NULL DEFAULT 0,
 			markdown_content TEXT NOT NULL DEFAULT '',
 			html_content TEXT NOT NULL DEFAULT '',
+			events_json TEXT NULL,
 			published_slug TEXT NULL,
 			published_path TEXT NULL,
 			created_on TEXT DEFAULT CURRENT_TIMESTAMP,
 			last_updated TEXT DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE IF NOT EXISTS reading_annotation (
+			owner_key TEXT NOT NULL,
+			surface TEXT NOT NULL,
+			record_id TEXT NOT NULL,
+			marks_json TEXT NOT NULL DEFAULT '[]',
+			PRIMARY KEY (owner_key, surface, record_id)
 		)`,
 		`CREATE TABLE IF NOT EXISTS research (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -500,6 +508,7 @@ func ensureTranSQLiteSchema(db *sql.DB) error {
 	_ = sqliteAddColumnIfMissing(db, "user_note_todo", "DeadlineAt", "TEXT NULL")
 	_ = sqliteAddColumnIfMissing(db, "User", "DeactivatedDate", "TEXT NULL")
 	_ = sqliteAddColumnIfMissing(db, "research", "round_target", "INTEGER NOT NULL DEFAULT 5")
+	_ = sqliteAddColumnIfMissing(db, "timeline", "events_json", "TEXT NULL")
 	_, _ = db.Exec(`UPDATE research SET round_target = 20 WHERE current_round > 5 OR id IN (SELECT research_id FROM research_piece GROUP BY research_id HAVING COUNT(*) > 5)`)
 	if err := migrateAgentLessonColumns(db); err != nil {
 		return err

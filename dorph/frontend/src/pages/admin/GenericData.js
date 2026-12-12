@@ -977,7 +977,7 @@ export default function GenericData({ onPublished }) {
         {loading && rows.length === 0 ? (
           <Box className="bento-skeleton" sx={{ p: 2, display: 'grid', gap: '16px' }} aria-busy="true">
             {[0, 1, 2].map((key) => (
-              <Box key={key} sx={{ height: 64, borderRadius: '16px', bgcolor: '#3d3148' }} />
+              <Box key={key} sx={{ height: 64, borderRadius: '16px', bgcolor: '#242D38' }} />
             ))}
           </Box>
         ) : (

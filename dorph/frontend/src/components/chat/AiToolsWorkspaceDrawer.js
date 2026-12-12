@@ -19,9 +19,7 @@ function bkHref(base) {
 }
 
 /**
- * DorphTools workspace — a large right drawer merged into Dorph AI.
- * Embeds the full DorphTools (bk) UI so every module is available in-app:
- * Assistants, RAG, Documents, System.
+ * Assistants workspace inside Dorph AI. Embeds bk: assistants and RAG.
  */
 export default function AiToolsWorkspaceDrawer({ open, onClose, iframeRef, onFrameReady }) {
   const t = useT();
@@ -61,12 +59,12 @@ export default function AiToolsWorkspaceDrawer({ open, onClose, iframeRef, onFra
               style={{ display: 'flex', alignItems: 'center', gap: 8 }}
             >
               <AutoAwesomeOutlinedIcon style={{ fontSize: 22, opacity: 0.9 }} />
-              {t('dorphTools')}
+              {t('assistants')}
             </h2>
-            <p className="hybrid-drawer-sub">{t('dorphToolsSub')}</p>
+            <p className="hybrid-drawer-sub">{t('assistantsSub')}</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="hybrid-drawer-close" onClick={onClose} aria-label={t('closeDorphTools')}>
+            <button type="button" className="hybrid-drawer-close" onClick={onClose} aria-label={t('closeAssistants')}>
               ✕
             </button>
           </div>
@@ -76,14 +74,14 @@ export default function AiToolsWorkspaceDrawer({ open, onClose, iframeRef, onFra
           {failed ? (
             <div className="ai-tools-state ai-tools-state--error" role="alert">
               <span>
-                {t('dorphToolsFail', { url: BK_URL })}
+                {t('assistantsFail', { url: BK_URL })}
                 (<code>./start-all.sh start bk-ui</code>).
               </span>
             </div>
           ) : (
             <iframe
               ref={iframeRef}
-              title={t('dorphTools')}
+              title={t('assistants')}
               src={src}
               className="ai-tools-frame"
               onLoad={() => {
@@ -100,7 +98,7 @@ export default function AiToolsWorkspaceDrawer({ open, onClose, iframeRef, onFra
           {loading && !failed ? (
             <div className="ai-tools-loading" role="status" aria-live="polite">
               <span className="ai-tools-spinner" aria-hidden />
-              {t('loadingDorphTools')}
+              {t('loadingAssistants')}
             </div>
           ) : null}
         </div>

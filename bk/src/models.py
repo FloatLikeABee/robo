@@ -317,6 +317,18 @@ class HelpRequest(BaseModel):
     )
 
 
+class RAGChatRequest(BaseModel):
+    """Request to chat with a single RAG collection (answer grounded only in that collection)."""
+
+    question: str = Field(..., description="User question answered only from the collection's knowledge.")
+    n_results: int = Field(
+        default=6,
+        ge=1,
+        le=20,
+        description="Number of RAG chunks to retrieve as context.",
+    )
+
+
 class HelpSource(BaseModel):
     """Source document used by The Help."""
 

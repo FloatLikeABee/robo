@@ -131,6 +131,7 @@ func TestScanTimelineAcceptsSQLiteTextTimestamps(t *testing.T) {
 		has_paste INTEGER NOT NULL,
 		markdown_content TEXT NOT NULL,
 		html_content TEXT NOT NULL,
+		events_json TEXT NULL,
 		published_slug TEXT NULL,
 		published_path TEXT NULL,
 		created_on TEXT,
@@ -160,5 +161,15 @@ func TestScanTimelineAcceptsSQLiteTextTimestamps(t *testing.T) {
 	}
 	if got.LastUpdated.Hour() != 11 || got.LastUpdated.Minute() != 30 {
 		t.Fatalf("last_updated not parsed: %v", got.LastUpdated)
+	}
+	if got.Events != nil {
+		t.Fatalf("old row events = %#v", got.Events)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT markdown_content FROM timeline WHERE id = 1`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "# md" {
+		t.Fatalf("read wrote markdown: %q", stored)
 	}
 }

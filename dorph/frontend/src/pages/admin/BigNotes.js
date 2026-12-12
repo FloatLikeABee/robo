@@ -15,9 +15,6 @@ import {
   FormGroup,
   FormLabel,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemText,
   MenuItem,
   Radio,
   RadioGroup,
@@ -38,9 +35,11 @@ import AnalyticsOutlinedIcon from '@mui/icons-material/AnalyticsOutlined';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
 import { usePlatformUi } from '../../PlatformUiContext';
+import BentoMasterRail from '../../components/admin/BentoMasterRail';
 import { useConfirm } from '../../components/ConfirmDialog';
 import MarkdownEditor from '../../components/admin/MarkdownEditor';
-import { darkPreviewIframeSx, withDarkPreviewSrcDoc } from '../../lib/darkPreviewSrcDoc';
+import { AnnotatedHtmlFrame } from '../../components/admin/AnnotatedHtmlFrame';
+import { HtmlStickyWorkspace } from '../../components/admin/HtmlStickyWorkspace';
 
 function publicNoteHref(note) {
   const path = String(note?.published_path || '').trim();
@@ -87,6 +86,7 @@ export default function BigNotes() {
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [previewTab, setPreviewTab] = useState(0);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [draftMd, setDraftMd] = useState('');
   const [savingMd, setSavingMd] = useState(false);
 
@@ -447,46 +447,24 @@ export default function BigNotes() {
             width: { xs: '100%', md: 300 },
             maxHeight: { xs: selectedId ? 160 : '40%', md: 'none' },
             flexShrink: 0,
-            border: 1,
-            borderColor: 'divider',
-            borderRadius: 1,
-            overflow: 'auto',
-            bgcolor: 'background.paper',
+            minHeight: 0,
           }}
         >
-          {loading ? (
-            <Box sx={{ p: 2, display: 'flex', justifyContent: 'center' }}>
-              <CircularProgress size={28} />
-            </Box>
-          ) : sortedNotes.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
-              No notes yet. Create a note or questionnaire from an idea.
-            </Typography>
-          ) : (
-            <List dense disablePadding>
-              {sortedNotes.map((n) => (
-                <ListItemButton
-                  key={n.id}
-                  selected={selectedId === n.id}
-                  onClick={() => setSelectedId(n.id)}
-                  alignItems="flex-start"
-                >
-                  <ListItemText
-                    primary={n.title || `Note #${n.id}`}
-                    secondary={
-                      <>
-                        {n.note_kind === 'questionnaire' ? 'Questionnaire · ' : 'Note · '}
-                        {formatWhen(n.last_updated)}
-                        {n.published_path ? ' · published' : ''}
-                      </>
-                    }
-                    primaryTypographyProps={{ noWrap: true, fontWeight: 600 }}
-                    secondaryTypographyProps={{ noWrap: true }}
-                  />
-                </ListItemButton>
-              ))}
-            </List>
-          )}
+          <BentoMasterRail
+            items={sortedNotes.map((n) => ({
+              id: n.id,
+              primary: n.title || `Note #${n.id}`,
+              secondary: `${n.note_kind === 'questionnaire' ? 'Questionnaire · ' : 'Note · '}${formatWhen(n.last_updated)}${n.published_path ? ' · published' : ''}`,
+            }))}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            loading={loading}
+            empty={
+              <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+                No notes yet. Create a note or questionnaire from an idea.
+              </Typography>
+            }
+          />
         </Box>
 
         <Box
@@ -582,12 +560,11 @@ export default function BigNotes() {
                 {previewTab === 0 ? (
                   selected.html_content ? (
                     <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
-                      <Box
-                        component="iframe"
+                      <AnnotatedHtmlFrame
                         title="Story preview"
-                        sandbox="allow-same-origin"
-                        srcDoc={withDarkPreviewSrcDoc(selected.html_content)}
-                        sx={darkPreviewIframeSx}
+                        html={selected.html_content}
+                        surface="story"
+                        recordId={selected.id}
                       />
                     </Box>
                   ) : (
@@ -602,22 +579,34 @@ export default function BigNotes() {
                   </Box>
                 ) : null}
                 {previewTab === 2 ? (
-                  <Box
-                    component="pre"
-                    className="themed-preview-scroll"
-                    sx={{
-                      m: 0,
-                      p: 2,
-                      flex: 1,
-                      minHeight: 0,
-                      overflow: 'auto',
-                      bgcolor: 'action.hover',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontSize: 12,
-                    }}
-                  >
-                    {selected.html_content || '(empty)'}
+                  <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                    <Stack direction="row" spacing={1} sx={{ p: 1, flexShrink: 0 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setWorkspaceOpen(true)}
+                        disabled={!selected.html_content}
+                      >
+                        Open workspace
+                      </Button>
+                    </Stack>
+                    <Box
+                      component="pre"
+                      className="themed-preview-scroll"
+                      sx={{
+                        m: 0,
+                        p: 2,
+                        flex: 1,
+                        minHeight: 0,
+                        overflow: 'auto',
+                        bgcolor: 'action.hover',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        fontSize: 12,
+                      }}
+                    >
+                      {selected.html_content || '(empty)'}
+                    </Box>
                   </Box>
                 ) : null}
                 {previewTab === 3 && isQuestionnaire ? (
@@ -863,6 +852,16 @@ export default function BigNotes() {
           </Button>
         </DialogActions>
       </Dialog>
+      {selected?.html_content ? (
+        <HtmlStickyWorkspace
+          open={workspaceOpen}
+          onClose={() => setWorkspaceOpen(false)}
+          title={selected.title || 'Story'}
+          html={selected.html_content}
+          surface="story"
+          recordId={selected.id}
+        />
+      ) : null}
     </Box>
   );
 }

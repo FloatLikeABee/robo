@@ -34,9 +34,18 @@ type Completer func(ctx context.Context, prompt string) (string, error)
 
 // Turn is one interview step. A skip stores no answer.
 type Turn struct {
-	Question string
-	Answer   string
-	Skipped  bool
+	Suggestion string
+	Question   string
+	Answer     string
+	Skipped    bool
+}
+
+// ThreadTurn is one settled step in the JSON the page renders.
+type ThreadTurn struct {
+	Suggestion string `json:"suggestion,omitempty"`
+	Question   string `json:"question,omitempty"`
+	Answer     string `json:"answer,omitempty"`
+	Skipped    bool   `json:"skipped,omitempty"`
 }
 
 // Session is one interview for one owner.
@@ -46,7 +55,9 @@ type Session struct {
 	Kind        string
 	Title       string
 	Description string
-	Questions   []string
+	Planned     int
+	Suggestion  string
+	Question    string
 	Turns       []Turn
 	Index       int
 	Phase       string
@@ -56,14 +67,16 @@ type Session struct {
 
 // View is the JSON the SPA and the MCP tool return.
 type View struct {
-	ID       string `json:"id"`
-	Phase    string `json:"phase"`
-	Kind     string `json:"kind"`
-	Title    string `json:"title"`
-	Question string `json:"question,omitempty"`
-	Asked    int    `json:"asked"`
-	Planned  int    `json:"planned"`
-	Draft    string `json:"draft,omitempty"`
+	ID         string       `json:"id"`
+	Phase      string       `json:"phase"`
+	Kind       string       `json:"kind"`
+	Title      string       `json:"title"`
+	Suggestion string       `json:"suggestion,omitempty"`
+	Question   string       `json:"question,omitempty"`
+	Thread     []ThreadTurn `json:"thread,omitempty"`
+	Asked      int          `json:"asked"`
+	Planned    int          `json:"planned"`
+	Draft      string       `json:"draft,omitempty"`
 }
 
 // Input is one grill action.
@@ -130,6 +143,7 @@ func (s *Store) start(ctx context.Context, owner string, in Input, complete Comp
 	if err != nil {
 		return View{}, err
 	}
+	suggestion, question := ParseTurn(raw, kind, title)
 	id, err := newID()
 	if err != nil {
 		return View{}, err
@@ -140,7 +154,9 @@ func (s *Store) start(ctx context.Context, owner string, in Input, complete Comp
 		Kind:        kind,
 		Title:       title,
 		Description: description,
-		Questions:   ParseQuestions(raw, kind, title, n),
+		Planned:     n,
+		Suggestion:  suggestion,
+		Question:    question,
 		Phase:       PhaseAsking,
 		Created:     time.Now().UTC(),
 	}
@@ -177,20 +193,53 @@ func (s *Store) answer(ctx context.Context, owner string, in Input, complete Com
 		s.mu.Unlock()
 		return s.finish(ctx, owner, id, complete)
 	}
-	if sess.Index >= len(sess.Questions) {
+	if sess.Index >= sess.plannedCount() {
 		s.mu.Unlock()
 		return s.finish(ctx, owner, sess.ID, complete)
 	}
-	sess.Turns = append(sess.Turns, Turn{Question: sess.Questions[sess.Index], Answer: answer})
+	if sess.Index+1 < sess.plannedCount() && complete == nil {
+		s.mu.Unlock()
+		return View{}, errors.New("AI service not configured")
+	}
+	sess.Turns = append(sess.Turns, Turn{
+		Suggestion: sess.Suggestion,
+		Question:   sess.Question,
+		Answer:     answer,
+	})
 	sess.Index++
-	done := sess.Index >= len(sess.Questions)
-	if !done {
+	if sess.Index >= sess.plannedCount() {
+		id := sess.ID
+		s.mu.Unlock()
+		return s.finish(ctx, owner, id, complete)
+	}
+	kind, title, desc := sess.Kind, sess.Title, sess.Description
+	turns := append([]Turn(nil), sess.Turns...)
+	id := sess.ID
+	prevLen := len(sess.Turns)
+	prevIndex := sess.Index
+	s.mu.Unlock()
+	raw, err := complete(ctx, NextTurnPrompt(kind, title, desc, turns))
+	s.mu.Lock()
+	sess, getErr := s.get(owner, id)
+	if getErr != nil {
+		s.mu.Unlock()
+		return View{}, getErr
+	}
+	if err != nil {
+		sess.Turns = sess.Turns[:prevLen-1]
+		sess.Index = prevIndex - 1
+		s.mu.Unlock()
+		return View{}, err
+	}
+	if sess.Phase == PhaseReview {
 		view := sess.view()
 		s.mu.Unlock()
 		return view, nil
 	}
+	sess.Suggestion, sess.Question = ParseTurn(raw, kind, title)
+	view := sess.view()
 	s.mu.Unlock()
-	return s.finish(ctx, owner, sess.ID, complete)
+	return view, nil
 }
 
 func (s *Store) skip(ctx context.Context, owner string, in Input, complete Completer) (View, error) {
@@ -205,20 +254,25 @@ func (s *Store) skip(ctx context.Context, owner string, in Input, complete Compl
 		s.mu.Unlock()
 		return view, nil
 	}
-	if sess.Index >= len(sess.Questions) {
+	if sess.Index >= sess.plannedCount() {
 		s.mu.Unlock()
 		return s.finish(ctx, owner, sess.ID, complete)
 	}
-	sess.Turns = append(sess.Turns, Turn{Question: sess.Questions[sess.Index], Skipped: true})
+	sess.Turns = append(sess.Turns, Turn{
+		Suggestion: sess.Suggestion,
+		Question:   sess.Question,
+		Skipped:    true,
+	})
 	sess.Index++
-	done := sess.Index >= len(sess.Questions)
-	if !done {
-		view := sess.view()
+	if sess.Index >= sess.plannedCount() {
 		s.mu.Unlock()
-		return view, nil
+		return s.finish(ctx, owner, sess.ID, complete)
 	}
+	sess.Suggestion = FallbackSuggestion(sess.Title)
+	sess.Question = FallbackQuestions(sess.Kind, sess.Title, 1)[0]
+	view := sess.view()
 	s.mu.Unlock()
-	return s.finish(ctx, owner, sess.ID, complete)
+	return view, nil
 }
 
 func (s *Store) finish(ctx context.Context, owner, id string, complete Completer) (View, error) {
@@ -233,9 +287,7 @@ func (s *Store) finish(ctx context.Context, owner, id string, complete Completer
 		s.mu.Unlock()
 		return view, nil
 	}
-	snap := *sess
-	snap.Turns = append([]Turn(nil), sess.Turns...)
-	snap.Questions = append([]string(nil), sess.Questions...)
+	snap := sess.draftSession()
 	s.mu.Unlock()
 
 	draft, err := composeDraft(ctx, snap, complete)
@@ -289,13 +341,30 @@ func (s *Store) remember(sess *Session) {
 	s.order[sess.Owner] = ids
 }
 
+func (s *Session) plannedCount() int {
+	if s.Planned < 1 {
+		return 1
+	}
+	return s.Planned
+}
+
+func (s *Session) draftSession() Session {
+	snap := *s
+	snap.Turns = append([]Turn(nil), s.Turns...)
+	if s.Phase != PhaseReview && strings.TrimSpace(s.Suggestion) != "" {
+		snap.Turns = append(snap.Turns, Turn{Suggestion: s.Suggestion, Question: s.Question})
+	}
+	return snap
+}
+
 func (s *Session) view() View {
 	v := View{
 		ID:      s.ID,
 		Phase:   s.Phase,
 		Kind:    s.Kind,
 		Title:   s.Title,
-		Planned: len(s.Questions),
+		Planned: s.plannedCount(),
+		Thread:  s.thread(),
 	}
 	if s.Phase == PhaseReview {
 		v.Draft = s.Draft
@@ -303,10 +372,25 @@ func (s *Session) view() View {
 		return v
 	}
 	v.Asked = s.Index + 1
-	if s.Index >= 0 && s.Index < len(s.Questions) {
-		v.Question = s.Questions[s.Index]
-	}
+	v.Suggestion = s.Suggestion
+	v.Question = s.Question
 	return v
+}
+
+func (s *Session) thread() []ThreadTurn {
+	if len(s.Turns) == 0 {
+		return nil
+	}
+	out := make([]ThreadTurn, 0, len(s.Turns))
+	for _, turn := range s.Turns {
+		out = append(out, ThreadTurn{
+			Suggestion: turn.Suggestion,
+			Question:   turn.Question,
+			Answer:     turn.Answer,
+			Skipped:    turn.Skipped,
+		})
+	}
+	return out
 }
 
 func newID() (string, error) {

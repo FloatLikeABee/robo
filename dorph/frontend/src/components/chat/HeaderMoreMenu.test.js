@@ -27,7 +27,7 @@ function click(el) {
 
 const items = [
   { id: 'skills', label: 'Skills', onClick: jest.fn() },
-  { id: 'bk', label: 'DorphTools', onClick: jest.fn() },
+  { id: 'bk', label: 'Assistants', onClick: jest.fn() },
   { id: 'dorphdata', label: 'DorphNotes', onClick: jest.fn(), hasPopup: 'dialog' },
 ];
 
@@ -39,7 +39,7 @@ test('more menu lists labeled app chips and clear, and does not list DorphUtils'
   items[0].onClick.mockClear();
   const view = renderMenu({ items, onClear: jest.fn() });
   click(document.querySelector('[aria-label="More apps"]'));
-  expect(menuItems()).toEqual(['Skills', 'DorphTools', 'DorphNotes', 'Clear chat']);
+  expect(menuItems()).toEqual(['Skills', 'Assistants', 'DorphNotes', 'Clear chat']);
   expect(menuItems()).not.toContain('DorphUtils');
   click(document.querySelector('[role="menuitem"]'));
   expect(items[0].onClick).toHaveBeenCalledTimes(1);

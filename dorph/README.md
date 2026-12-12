@@ -1,6 +1,6 @@
 # Dorph AI and DorphNotes
 
-Go API + React SPA. **Dorph AI** is the system chat (port **3031**). **DorphNotes** at `/dorphdata` is Tasks, Timelines, Big notes, Research, Event Logs, and Contents & Data.
+Go API + React SPA. **Dorph AI** is the system chat (port **3031**). **DorphNotes** at `/dorphdata` is Tasks, Timelines, Big notes, Research, Event Logs, Contents & Data, and Documents. Documents (`/dorphdata/documents`) is Articles and ScholarForge. Generate and export call the bk document APIs.
 
 New accounts are created in Invite Signup at `http://localhost:3051` (`invite-signup-ui`). Nav, Research publish, and redeem/admin flows: [`docs/agents/03-dorph.md`](../docs/agents/03-dorph.md).
 

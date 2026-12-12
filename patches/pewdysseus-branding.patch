@@ -1,0 +1,399 @@
+diff --git a/core/middleware.py b/core/middleware.py
+index ed5627e..72b5bee 100644
+--- a/core/middleware.py
++++ b/core/middleware.py
+@@ -21,6 +21,16 @@ INTERNAL_TOOL_TOKEN = os.environ.get("ODYSSEUS_INTERNAL_TOKEN") or secrets.token
+ INTERNAL_TOOL_HEADER = "X-Odysseus-Internal-Token"
+ 
+ 
++def pewdysseus_frame_ancestors():
++    """Origins allowed to embed the UI. Empty keeps the upstream deny policy."""
++    raw = os.environ.get("PEWDYSSEUS_FRAME_ANCESTORS", "")
++    origins = []
++    for part in raw.split():
++        if part.startswith(("http://", "https://")) and not any(ch in part for ch in "';\""):
++            origins.append(part)
++    return origins
++
++
+ def get_application_route_path(scope: Mapping[str, object]) -> str:
+     """Return the application-relative path used by Starlette routing.
+ 
+@@ -131,13 +141,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+                 "frame-ancestors 'self'"
+             )
+         else:
+-            response.headers["X-Frame-Options"] = "DENY"
+             # NOTE: `style-src 'unsafe-inline'` is intentionally retained.
+             # `static/index.html` and `static/login.html` ship inline <style>
+             # blocks, and several JS modules build runtime `style=""` attrs.
+             # Migrating to nonce-only requires templating the HTML files +
+             # auditing every JS-set style attribute. Since inline styles
+             # don't execute script, the residual risk is visual-only.
++            frame_ancestors = pewdysseus_frame_ancestors()
++            ancestor_policy = "frame-ancestors 'none'"
++            if frame_ancestors:
++                ancestor_policy = "frame-ancestors 'self' " + " ".join(frame_ancestors)
++            else:
++                response.headers["X-Frame-Options"] = "DENY"
+             response.headers["Content-Security-Policy"] = (
+                 "default-src 'self'; "
+                 f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+@@ -147,6 +162,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+                 "media-src 'self' blob:; "
+                 "connect-src 'self'; "
+                 "frame-src 'self'; "
+-                "frame-ancestors 'none'"
++                f"{ancestor_policy}"
+             )
+         return response
+diff --git a/static/app.js b/static/app.js
+index 02ab5de..30b0d26 100644
+--- a/static/app.js
++++ b/static/app.js
+@@ -577,7 +577,7 @@ function initializeEventListeners() {
+         preparingPdf = false;
+       }
+       const meta = sessionModule.getSessions().find(s => s.id === sessionModule.getCurrentSessionId());
+-      const sessionName = meta ? meta.name : 'Odysseus Chat';
++      const sessionName = meta ? meta.name : 'Pewdysseus';
+       const originalTitle = document.title;
+       document.title = sessionName;
+       const chatHistory = document.getElementById('chat-history');
+diff --git a/static/css/00-tokens.css b/static/css/00-tokens.css
+index b43865a..165422f 100644
+--- a/static/css/00-tokens.css
++++ b/static/css/00-tokens.css
+@@ -33,11 +33,11 @@
+ 
+ :root {
+   /* Core palette */
+-  --bg: #282c34;
+-  --fg: #9cdef2;
+-  --panel: #111;
+-  --border: #355a66;
+-  --red: #e06c75;
++  --bg: #11151B;
++  --fg: #E5EDF5;
++  --panel: #151B23;
++  --border: #34404D;
++  --red: #65D6C4;
+   /* Were `var(--green)` / `var(--warn)` — self-referential, so they
+      resolved to invalid and every site fell back to its own literal
+      (or, for sites with no fallback, painted as transparent/inherit).
+@@ -67,12 +67,12 @@
+   --color-recording-hover: #d63031;
+   --color-muted: #888;
+   --color-muted-alt: #6b7280;
+-  --color-accent: #00aaff;
++  --color-accent: #65D6C4;
+   --color-agent-active: #00ff00;
+-  --color-brand-blue: #3b82f6;
++  --color-brand-blue: #83B9FF;
+   --color-blind-orange: #ff9800;
+   --color-save-green: var(--color-success);
+-  --color-link-hover: #66c7ff;
++  --color-link-hover: #83B9FF;
+   --color-subheader: #6b8a94;
+   --select-bg: var(--bg);
+   --select-fg: var(--fg);
+diff --git a/static/index.html b/static/index.html
+index 623ed45..f9dc573 100644
+--- a/static/index.html
++++ b/static/index.html
+@@ -3,10 +3,10 @@
+ <head>
+   <meta charset="UTF-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover" />
+-  <title>Odysseus Chat</title>
++  <title>Pewdysseus</title>
+   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4L16 22L6 22Z' fill='%23e06c75'/%3E%3Cpath d='M16 8L16 22L24 22Z' fill='%23e06c75' opacity='0.6'/%3E%3Cpath d='M4 24Q10 20 16 24Q22 28 28 24' stroke='%23e06c75' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+   <link rel="manifest" href="/static/manifest.json">
+-  <meta name="theme-color" content="#282c34">
++  <meta name="theme-color" content="#11151B">
+   <meta name="apple-mobile-web-app-capable" content="yes">
+   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+   <!-- Disable iOS / Android auto-linkifying of numbers (phone/date/address)
+@@ -170,15 +170,15 @@
+       apple.href = href;
+       // Also customize the page title so the bookmark inherits a useful name.
+       var titles = {
+-        '/calendar': 'Calendar — Odysseus',
+-        '/notes': 'Notes — Odysseus',
+-        '/cookbook': 'Cookbook — Odysseus',
+-        '/email': 'Email — Odysseus',
+-        '/memory': 'Memory — Odysseus',
+-        '/skills': 'Skills — Odysseus',
+-        '/gallery': 'Gallery — Odysseus',
+-        '/tasks': 'Tasks — Odysseus',
+-        '/library': 'Library — Odysseus',
++        '/calendar': 'Calendar — Pewdysseus',
++        '/notes': 'Notes — Pewdysseus',
++        '/cookbook': 'Cookbook — Pewdysseus',
++        '/email': 'Email — Pewdysseus',
++        '/memory': 'Memory — Pewdysseus',
++        '/skills': 'Skills — Pewdysseus',
++        '/gallery': 'Gallery — Pewdysseus',
++        '/tasks': 'Tasks — Pewdysseus',
++        '/library': 'Library — Pewdysseus',
+       };
+       if (titles[path]) document.title = titles[path];
+       // Per-route Android home-screen icon. We swap the <link rel="manifest">
+@@ -188,8 +188,8 @@
+       try {
+         if (inner && typeof Blob !== 'undefined') {
+           var pwa = {
+-            name: (titles[path] || 'Odysseus'),
+-            short_name: (titles[path] || 'Odysseus').split('—')[0].trim(),
++            name: (titles[path] || 'Pewdysseus'),
++            short_name: (titles[path] || 'Pewdysseus').split('—')[0].trim(),
+             start_url: path,
+             scope: '/',
+             display: 'standalone',
+@@ -584,7 +584,7 @@
+         <div class="theme-adv-group">
+           <div class="theme-adv-group-label">Sidebar</div>
+           <div class="theme-custom">
+-            <div class="color-row"><label>Odysseus Logo</label><input type="color" id="adv-brandColor"><button class="color-reset-btn" data-reset-adv="brandColor" title="Reset this color" aria-label="Reset color">&#x21BA;</button></div>
++            <div class="color-row"><label>Pewdysseus Logo</label><input type="color" id="adv-brandColor"><button class="color-reset-btn" data-reset-adv="brandColor" title="Reset this color" aria-label="Reset color">&#x21BA;</button></div>
+             <div class="color-row"><label title="Hamburger menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></label><input type="color" id="adv-hamburgerColor"><button class="color-reset-btn" data-reset-adv="hamburgerColor" title="Reset this color" aria-label="Reset color">&#x21BA;</button></div>
+           </div>
+         </div>
+@@ -780,7 +780,7 @@
+     <div class="sidebar-header">
+       <button class="sidebar-hamburger" id="sidebar-toggle-btn" title="Toggle sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+       <div class="sidebar-brand" id="sidebar-brand-btn" style="cursor:pointer;" title="New chat">
+-        <span class="sidebar-brand-title">Odysseus</span>
++        <span class="sidebar-brand-title">Pewdysseus</span>
+       </div>
+     </div>
+     <div class="sidebar-inner">
+@@ -1003,12 +1003,12 @@
+          never affects layout, but always present inside the main landmark
+          (the sidebar that shows the visible brand is hidden off-canvas on
+          mobile) so the page always exposes a single level-1 heading. -->
+-    <h1 class="a11y-visually-hidden">Odysseus</h1>
++    <h1 class="a11y-visually-hidden">Pewdysseus</h1>
+     <div class="chat-top-bar">
+       <button type="button" class="incognito-indicator" id="incognito-indicator" title="Nobody mode active — click to deactivate" style="display:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><line x1="8" y1="16" x2="16" y2="8"/><line x1="8" y1="8" x2="16" y2="16"/></svg></button>
+-      <div class="chat-meta-overlay"><span id="current-meta">Odysseus Chat</span><span id="current-meta-count" class="chat-meta-count" aria-hidden="true"></span><span id="session-cost-display" class="session-cost-display" style="display:none;"></span><button type="button" class="chat-context-pill" id="chat-context-pill" title="Chat context" hidden><span class="chat-context-dot"></span><span id="chat-context-pill-label">0%</span></button><span class="export-dropdown-wrap" id="export-dropdown-wrap"><button type="button" class="export-dl-btn" id="export-dl-btn" title="More"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="export-dropdown-menu" id="export-dropdown-menu"><div class="export-dropdown-item" id="export-rename-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span><span>Rename</span></div><div class="export-dropdown-item" id="export-compact-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M7 12h10"/><path d="M10 17h4"/></svg></span><span class="export-compact-pill">Compact</span></div><div class="export-dropdown-item" id="export-copy-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span>Copy Chat</span></div><div class="export-dropdown-item" id="export-pdf-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15v-2h2a1.5 1.5 0 0 1 0 3H9z"/></svg></span><span>PDF</span></div><div class="export-dropdown-item dropdown-item-danger" id="export-delete-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></span><span>Delete Chat</span></div></div></span></div>    </div>
++      <div class="chat-meta-overlay"><span id="current-meta">Pewdysseus</span><span id="current-meta-count" class="chat-meta-count" aria-hidden="true"></span><span id="session-cost-display" class="session-cost-display" style="display:none;"></span><button type="button" class="chat-context-pill" id="chat-context-pill" title="Chat context" hidden><span class="chat-context-dot"></span><span id="chat-context-pill-label">0%</span></button><span class="export-dropdown-wrap" id="export-dropdown-wrap"><button type="button" class="export-dl-btn" id="export-dl-btn" title="More"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button><div class="export-dropdown-menu" id="export-dropdown-menu"><div class="export-dropdown-item" id="export-rename-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span><span>Rename</span></div><div class="export-dropdown-item" id="export-compact-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M7 12h10"/><path d="M10 17h4"/></svg></span><span class="export-compact-pill">Compact</span></div><div class="export-dropdown-item" id="export-copy-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span>Copy Chat</span></div><div class="export-dropdown-item" id="export-pdf-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15v-2h2a1.5 1.5 0 0 1 0 3H9z"/></svg></span><span>PDF</span></div><div class="export-dropdown-item dropdown-item-danger" id="export-delete-btn"><span class="dropdown-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></span><span>Delete Chat</span></div></div></span></div>    </div>
+     <div id="welcome-screen">
+-      <div class="welcome-name"><svg class="welcome-boat" viewBox="0 0 32 32"><path d="M16 4L16 22L6 22Z" fill="currentColor"/><path d="M16 8L16 22L24 22Z" fill="currentColor" opacity="0.6"/><path d="M4 24Q10 20 16 24Q22 28 28 24" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>Odysseus</div>
++      <div class="welcome-name"><svg class="welcome-boat" viewBox="0 0 32 32"><path d="M16 4L16 22L6 22Z" fill="currentColor"/><path d="M16 8L16 22L24 22Z" fill="currentColor" opacity="0.6"/><path d="M4 24Q10 20 16 24Q22 28 28 24" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>Pewdysseus</div>
+       <div class="welcome-sub" id="welcome-sub">A voyage begins.</div>
+       <div class="welcome-tip" id="welcome-tip" role="note"></div>
+       <button type="button" class="incognito-btn" id="incognito-btn" title="Enable Nobody mode — no memory or skill injection, no history saved">
+@@ -1062,7 +1062,7 @@
+     <div class="chat-input-bar">
+       <div class="chat-input-top">
+         <div id="message-ghost" class="ghost-text-overlay" aria-hidden="true"></div>
+-        <textarea id="message" placeholder="Message Odysseus..." required autocomplete="off" aria-label="Message input" rows="1" autofocus></textarea>
++        <textarea id="message" placeholder="Message Pewdysseus..." required autocomplete="off" aria-label="Message input" rows="1" autofocus></textarea>
+         <div id="plan-mode-status" class="plan-mode-status" hidden>
+           <span class="plan-mode-status-label">Plan mode</span>
+           <button type="button" id="plan-mode-status-toggle" class="plan-mode-status-toggle" aria-label="Turn off plan mode" aria-pressed="true">
+@@ -1890,7 +1890,7 @@
+             <div class="vis-toggles">
+               <label class="vis-row">
+                 <span class="vis-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l2.5 2.5L16 9"/></svg></span>
+-                <span class="vis-label">Odysseus <span class="vis-hint">Brand name</span></span>
++                <span class="vis-label">Pewdysseus <span class="vis-hint">Brand name</span></span>
+                 <input type="checkbox" checked data-ui-key="sidebar-brand"><span class="vis-switch"></span>
+               </label>
+               <label class="vis-row">
+diff --git a/static/js/keyboard-shortcuts.js b/static/js/keyboard-shortcuts.js
+index 4c780e3..3a5bdf3 100644
+--- a/static/js/keyboard-shortcuts.js
++++ b/static/js/keyboard-shortcuts.js
+@@ -212,7 +212,7 @@ export function initKeyboardShortcuts(modules) {
+           } else {
+             sessionModule.setCurrentSessionId(null);
+             el('chat-history').innerHTML = '';
+-            el('current-meta').textContent = 'Odysseus Chat';
++            el('current-meta').textContent = 'Pewdysseus';
+             Storage.remove('lastSessionId');
+             if (chatModule && chatModule.showWelcomeScreen) chatModule.showWelcomeScreen();
+           }
+diff --git a/static/js/sessions.js b/static/js/sessions.js
+index d12f311..60cbd39 100644
+--- a/static/js/sessions.js
++++ b/static/js/sessions.js
+@@ -477,7 +477,7 @@ function _deselectCurrentSession(sid) {
+     detail: { sessionId: null },
+   }));
+   uiModule.el('chat-history').innerHTML = '';
+-  uiModule.el('current-meta').textContent = 'Odysseus Chat';
++  uiModule.el('current-meta').textContent = 'Pewdysseus';
+   Storage.remove('lastSessionId');
+   history.replaceState(null, '', window.location.pathname);
+   if (window.chatModule && window.chatModule.showWelcomeScreen) {
+@@ -2287,7 +2287,7 @@ export async function selectSession(id, { keepSidebar = false, showLoading = tru
+ 
+     const currentMetaEl = uiModule.el('current-meta');
+     if (currentMetaEl) {
+-      currentMetaEl.textContent = meta ? meta.name : 'Odysseus Chat';
++      currentMetaEl.textContent = meta ? meta.name : 'Pewdysseus';
+     }
+     // Update model picker visibility
+     updateModelPicker();
+diff --git a/static/js/theme.js b/static/js/theme.js
+index 32894ad..f57727b 100644
+--- a/static/js/theme.js
++++ b/static/js/theme.js
+@@ -11,7 +11,8 @@ import { toggle as restoreMinimizedModal } from './modalManager.js';
+ import { showModal, hideModal } from './modalVisibility.js';
+ 
+ export const THEMES = {
+-  dark:       { bg:'#282c34', fg:'#9cdef2', panel:'#111111', border:'#355a66', red:'#e06c75' },
++  dark:       { bg:'#11151B', fg:'#E5EDF5', panel:'#151B23', border:'#34404D', red:'#65D6C4',
++                advanced: { brandMixTo: '#83B9FF' } },
+   light:      { bg:'#f3f5f7', fg:'#26313a', panel:'#ffffff', border:'#cbd3da', red:'#b34d5c' },
+   midnight:   { bg:'#0d1117', fg:'#c9d1d9', panel:'#161b22', border:'#30363d', red:'#f85149' },
+   // Spicy / fun themes
+@@ -221,7 +222,7 @@ const ADV_KEYS = [
+   { key: 'aiBubbleBg',         css: '--ai-bubble-bg',      label: 'AI Chat Bubble',   group: 'Chat Bubbles' },
+   { key: 'bubbleBorder',       css: '--bubble-border',     label: 'Border Chat Bubble', group: 'Chat Bubbles' },
+   { key: 'sidebarBg',          css: '--sidebar-bg',        label: 'Sidebar Bg',       group: 'Sidebar' },
+-  { key: 'brandColor',         css: '--brand-color',       label: 'Odysseus Logo',    group: 'Sidebar' },
++  { key: 'brandColor',         css: '--brand-color',       label: 'Pewdysseus Logo',    group: 'Sidebar' },
+   { key: 'brandMixTo',         css: '--brand-mix-to',      label: 'Logo Gradient End', group: 'Sidebar' },
+   { key: 'hamburgerColor',     css: '--hamburger-color',   label: 'Hamburger Menu',   group: 'Sidebar' },
+   { key: 'inputBg',            css: '--input-bg',          label: 'Input Bg',         group: 'Chat Input / Prompt Area' },
+diff --git a/static/login.html b/static/login.html
+index e9dfdde..b1e7105 100644
+--- a/static/login.html
++++ b/static/login.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
+-<title>Odysseus — Login</title>
++<title>Pewdysseus — Login</title>
+ <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4L16 22L6 22Z' fill='%23e06c75'/%3E%3Cpath d='M16 8L16 22L24 22Z' fill='%23e06c75' opacity='0.6'/%3E%3Cpath d='M4 24Q10 20 16 24Q22 28 28 24' stroke='%23e06c75' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+ <link rel="manifest" href="static/manifest.json">
+ <link rel="apple-touch-icon" href="static/icons/icon-192.png">
+@@ -111,8 +111,8 @@
+      localStorage — renders the login page in the same palette as the rest
+      of the app instead of a different greys+offwhite scheme. */
+   :root {
+-    --bg: #282c34; --fg: #9cdef2; --panel: #111; --border: #355a66;
+-    --red: #e06c75; --green: #50fa7b;
++    --bg: #11151B; --fg: #E5EDF5; --panel: #151B23; --border: #34404D;
++    --red: #65D6C4; --green: #55C99A;
+     --bg-effect-intensity: 1;
+   }
+   /* Background patterns — mirrors the main app "Background Patterns" styles
+@@ -156,13 +156,7 @@
+     font-family: 'Fira Code', monospace;
+     font-size: 2rem; font-weight: 600;
+     letter-spacing: 0.04em;
+-    /* Same gradient as the main app's welcome-screen "Odysseus" title
+-       (the main cascade's #welcome-screen .welcome-name) so the brand
+-       wordmark is consistent across login + first-launch screens. */
+-    background: linear-gradient(135deg, var(--brand-color, var(--red)), color-mix(in srgb, var(--brand-color, var(--red)) 60%, var(--fg)));
+-    -webkit-background-clip: text;
+-    -webkit-text-fill-color: transparent;
+-    background-clip: text;
++    color: var(--red);
+   }
+   .setup-note { color: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 0.8rem; margin-bottom: 1rem; text-align: center; }
+   label { display: block; font-size: 0.85rem; margin-bottom: 0.3rem; color: color-mix(in srgb, var(--fg) 65%, transparent); }
+@@ -191,12 +185,10 @@
+        the button's total height the same as 0.7rem all-around. */
+     padding: calc(0.7rem + 1px) 0.7rem calc(0.7rem - 1px);
+     border: none; border-radius: 6px;
+-    /* Darken the brand red slightly so #fff label text clears the WCAG AA
+-       4.5:1 contrast threshold (plain --red #e06c75 only reaches ~3.2:1). */
+-    background: color-mix(in srgb, var(--red) 78%, #000); color: #fff; font-size: 1rem; cursor: pointer;
++    background: var(--red); color: #11151B; font-size: 1rem; cursor: pointer;
+     font-weight: 600; font-family: 'Fira Code', monospace;
+   }
+-  button:hover { background: color-mix(in srgb, var(--red) 66%, black); }
++  button:hover { background: #8EE0D2; }
+   button:disabled { opacity: 0.5; cursor: not-allowed; }
+   .error { color: #e55; font-size: 0.85rem; margin-bottom: 0.75rem; display: none; }
+ 
+@@ -275,7 +267,7 @@
+ <body>
+ <main class="card">
+   <h1 class="logo">
+-    <svg class="logo-boat" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 4L16 22L6 22Z" fill="currentColor"/><path d="M16 8L16 22L24 22Z" fill="currentColor" opacity="0.6"/><path d="M4 24Q10 20 16 24Q22 28 28 24" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg><span>Odysseus</span>
++    <svg class="logo-boat" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 4L16 22L6 22Z" fill="currentColor"/><path d="M16 8L16 22L24 22Z" fill="currentColor" opacity="0.6"/><path d="M4 24Q10 20 16 24Q22 28 28 24" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg><span>Pewdysseus</span>
+   </h1>
+   <p class="setup-note" id="setupNote" style="display:none"></p>
+ 
+diff --git a/static/manifest.json b/static/manifest.json
+index c706923..045d787 100644
+--- a/static/manifest.json
++++ b/static/manifest.json
+@@ -1,13 +1,13 @@
+ {
+-  "name": "Odysseus",
+-  "short_name": "Odysseus",
++  "name": "Pewdysseus",
++  "short_name": "Pewdysseus",
+   "description": "Self-hosted AI chat with memory, documents, and tools",
+   "start_url": "/",
+   "scope": "/",
+   "display": "standalone",
+   "orientation": "any",
+-  "background_color": "#282c34",
+-  "theme_color": "#282c34",
++  "background_color": "#11151B",
++  "theme_color": "#11151B",
+   "icons": [
+     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+diff --git a/tests/test_pewdysseus_frame.py b/tests/test_pewdysseus_frame.py
+new file mode 100644
+index 0000000..bcb18f3
+--- /dev/null
++++ b/tests/test_pewdysseus_frame.py
+@@ -0,0 +1,46 @@
++import os
++from pathlib import Path
++
++from fastapi import FastAPI
++from fastapi.responses import HTMLResponse
++from fastapi.testclient import TestClient
++
++from core.middleware import SecurityHeadersMiddleware
++
++INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
++LOGIN = Path(__file__).resolve().parents[1] / "static" / "login.html"
++
++
++def _client():
++    app = FastAPI()
++    app.add_middleware(SecurityHeadersMiddleware)
++
++    @app.get("/")
++    async def home():
++        return HTMLResponse(INDEX.read_text(encoding="utf-8"))
++
++    return TestClient(app)
++
++
++def test_default_ui_stays_unframeable(monkeypatch):
++    monkeypatch.delenv("PEWDYSSEUS_FRAME_ANCESTORS", raising=False)
++    response = _client().get("/")
++    assert response.headers["X-Frame-Options"] == "DENY"
++    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
++
++
++def test_dorph_origin_may_frame_the_ui(monkeypatch):
++    monkeypatch.setenv(
++        "PEWDYSSEUS_FRAME_ANCESTORS",
++        "http://localhost:3031 http://127.0.0.1:3031",
++    )
++    response = _client().get("/")
++    csp = response.headers["Content-Security-Policy"]
++    assert "X-Frame-Options" not in response.headers
++    assert "frame-ancestors 'self' http://localhost:3031 http://127.0.0.1:3031" in csp
++    assert "<title>Pewdysseus</title>" in response.text
++    assert "sidebar-brand-title\">Pewdysseus" in response.text
++    assert "sidebar-brand-title\">Odysseus" not in response.text
++    assert "<title>Pewdysseus — Login</title>" in LOGIN.read_text(encoding="utf-8")
++    assert "<span>Odysseus</span>" not in LOGIN.read_text(encoding="utf-8")
++    assert os.environ["PEWDYSSEUS_FRAME_ANCESTORS"]

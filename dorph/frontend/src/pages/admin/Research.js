@@ -11,9 +11,6 @@ import {
   DialogTitle,
   IconButton,
   LinearProgress,
-  List,
-  ListItemButton,
-  ListItemText,
   Stack,
   Tab,
   Tabs,
@@ -29,9 +26,11 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import { tranApi, tranEndpoints } from '../../api/tranClient';
+import BentoMasterRail from '../../components/admin/BentoMasterRail';
 import { useConfirm } from '../../components/ConfirmDialog';
 import MarkdownEditor from '../../components/admin/MarkdownEditor';
-import { darkPreviewIframeSx, withDarkPreviewSrcDoc } from '../../lib/darkPreviewSrcDoc';
+import { AnnotatedHtmlFrame } from '../../components/admin/AnnotatedHtmlFrame';
+import { HtmlStickyWorkspace } from '../../components/admin/HtmlStickyWorkspace';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const BUSY = new Set(['ingesting', 'running', 'refining']);
@@ -75,6 +74,7 @@ export default function Research() {
   const [selected, setSelected] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [previewTab, setPreviewTab] = useState(0);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [draftMd, setDraftMd] = useState('');
   const [savingMd, setSavingMd] = useState(false);
 
@@ -367,46 +367,24 @@ export default function Research() {
             width: { xs: '100%', md: 300 },
             maxHeight: { xs: selectedId ? 160 : '40%', md: 'none' },
             flexShrink: 0,
-            border: 1,
-            borderColor: 'divider',
-            borderRadius: 1,
-            overflow: 'auto',
-            bgcolor: 'background.paper',
+            minHeight: 0,
           }}
         >
-          {loading ? (
-            <Box sx={{ p: 2, display: 'flex', justifyContent: 'center' }}>
-              <CircularProgress size={28} />
-            </Box>
-          ) : sorted.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
-              No research yet. Start with a prompt and optional .txt / .pdf / .csv / .json files.
-            </Typography>
-          ) : (
-            <List dense disablePadding>
-              {sorted.map((n) => (
-                <ListItemButton
-                  key={n.id}
-                  selected={selectedId === n.id}
-                  onClick={() => setSelectedId(n.id)}
-                  alignItems="flex-start"
-                >
-                  <ListItemText
-                    primary={n.title || `Research #${n.id}`}
-                    secondary={
-                      <>
-                        {n.status || ''}
-                        {n.current_round ? ` · ${n.current_round}/${n.round_count || 5}` : ''}
-                        {n.published_path ? ' · published' : ''}
-                      </>
-                    }
-                    primaryTypographyProps={{ noWrap: true, fontWeight: 600 }}
-                    secondaryTypographyProps={{ noWrap: true }}
-                  />
-                </ListItemButton>
-              ))}
-            </List>
-          )}
+          <BentoMasterRail
+            items={sorted.map((n) => ({
+              id: n.id,
+              primary: n.title || `Research #${n.id}`,
+              secondary: `${n.status || ''}${n.current_round ? ` · ${n.current_round}/${n.round_count || 5}` : ''}${n.published_path ? ' · published' : ''}`,
+            }))}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            loading={loading}
+            empty={
+              <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+                No research yet. Start with a prompt and optional .txt / .pdf / .csv / .json files.
+              </Typography>
+            }
+          />
         </Box>
 
         <Box
@@ -544,14 +522,20 @@ export default function Research() {
                   />
                 ) : null}
                 {previewTab === 1 ? (
-                  <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
-                    <Box
-                      component="iframe"
-                      title="Research HTML preview"
-                      srcDoc={withDarkPreviewSrcDoc(selected.html_content || '<p>No HTML yet</p>')}
-                      sandbox=""
-                      sx={darkPreviewIframeSx}
-                    />
+                  <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    <Stack direction="row" spacing={1} sx={{ p: 1, flexShrink: 0, bgcolor: '#0b1220' }}>
+                      <Button size="small" variant="outlined" onClick={() => setWorkspaceOpen(true)}>
+                        Open workspace
+                      </Button>
+                    </Stack>
+                    <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', bgcolor: '#0b1220' }}>
+                      <AnnotatedHtmlFrame
+                        title="Research HTML preview"
+                        html={selected.html_content || '<p>No HTML yet</p>'}
+                        surface="research"
+                        recordId={selected.id}
+                      />
+                    </Box>
                   </Box>
                 ) : null}
                 {previewTab === 2 ? (
@@ -630,6 +614,16 @@ export default function Research() {
           </Button>
         </DialogActions>
       </Dialog>
+      {selected ? (
+        <HtmlStickyWorkspace
+          open={workspaceOpen}
+          onClose={() => setWorkspaceOpen(false)}
+          title={selected.title || 'Research'}
+          html={selected.html_content || '<p>No HTML yet</p>'}
+          surface="research"
+          recordId={selected.id}
+        />
+      ) : null}
     </Box>
   );
 }
